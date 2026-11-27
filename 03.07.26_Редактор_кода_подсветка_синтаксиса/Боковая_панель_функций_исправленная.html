@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Расширенный редактор — панель функций</title>
+<!--
+  Локальный интерактивный макет. Референс: текущий_вид_редактора.png.
+  Исходниковый baseline bi_react: 3eb1a52be92f5b3446d041e7cc88344e039e7a0e.
+  Оформление: DatasetEnhancedCodeEditor/EnhancedCodeEditorModalContent.module.scss.
+  Только правая панель переработана; таблицы и SQL — вымышленные данные.
+  «В число» и «В дату»: предварительные CAST AS NUMERIC / DATE, не контракт портала.
+  STR и встроенные шаблоны воспроизводят calculatedFieldItems.js.
+  Персональные шаблоны: localStorage отдельного демонстрационного пользователя.
+  Это демонстрация UX, не серверное сохранение в учётную запись.
+  Неодобренные дополнительные функции не включены. Внешних ресурсов и API нет.
+-->
+<style>
+:root {
+  --primary:#5294de; --primary-hover:#447fbe; --ink:#142d49; --text:#333;
+  --muted:#6a788b; --line:#dce3eb; --hover:#f3f7fc; --selected:#eaf2fc;
+  --paper:#fff; --active:rgba(59,130,246,.08); --scroll:#a6b7cd;
+  --danger:#b44444; --accent:#ffab00; --left-width:244px; --right-width:284px;
+  --font:Arial,Verdana,'Helvetica CY','Geneva CY',sans-serif;
+  --mono:Consolas,'Liberation Mono',monospace; --code-size:14px; --code-line:19.5px;
+}
+* { box-sizing:border-box }
+html,body { margin:0; height:100%; font:14px/1.4 var(--font); color:var(--text) }
+body { background:#757575; padding:3px 2px 3px 4px }
+button,input,textarea { font:inherit; color:inherit }
+button { cursor:pointer }
+button:disabled { cursor:default }
+button { -webkit-tap-highlight-color:transparent }
+button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible {
+  outline:2px solid var(--primary); outline-offset:2px;
+}
+button svg { pointer-events:none }
+svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round; flex:none }
+[hidden] { display:none !important }
+.sr { position:absolute; width:1px; height:1px; margin:-1px; padding:0; border:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
+.sprite { position:absolute; width:0; height:0; overflow:hidden }
+.editor-dialog { height:100%; display:flex; flex-direction:column; border-radius:5px; background:var(--paper); overflow:hidden }
+.dialog-title { margin:0; flex:none; padding:13px 20px 19px; font-size:18px; line-height:24px; font-weight:400 }
+.workspace { display:grid; grid-template-columns:var(--left-width) 21px minmax(250px,1fr) 21px var(--right-width); flex:1; min-height:0; padding:0 20px }
+.card { display:flex; flex-direction:column; border:1px solid var(--line); border-radius:9px; background:var(--paper); overflow:hidden; min-height:0; min-width:0 }
+.card-header { height:38px; display:flex; align-items:center; gap:9px; padding:0 10px; border-bottom:1px solid var(--line); font-size:13px; font-weight:600; color:var(--ink); flex:none }
+.card-header .database { width:19px; height:19px }
+.split { position:relative; display:flex; align-items:center; justify-content:center }
+.edge { width:16px; height:28px; padding:0; display:grid; place-items:center; background:var(--paper); border:1px solid var(--line); border-radius:5px; box-shadow:0 2px 5px #00000012; color:var(--primary) }
+.edge svg { width:12px; height:12px }
+.edge:hover { background:var(--hover); border-color:var(--primary) }
+.source-search { margin:12px 12px 9px; height:32px; border:1px solid #ddd; border-radius:9px; display:flex; align-items:center; gap:8px; padding:0 10px; color:#73819a; flex:none }
+.source-search input { min-width:0; width:100%; border:0; outline:0; background:none; font-size:12px }
+.source-search:focus-within { border-color:var(--primary) }
+.tables { overflow:auto; flex:1; padding:0 6px 4px 8px; scrollbar-width:thin; scrollbar-color:var(--scroll) transparent }
+.table-row { height:28px; display:flex; align-items:center; gap:6px; width:100%; padding:0 6px; border:0; background:none; font-size:12px; text-align:left }
+.table-row:hover { background:#f9f9f9 }
+.table-row > svg { width:13px; height:13px; color:#7c89a0 }
+.table-row .chev { width:11px; height:11px; color:#666 }
+.table-name { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.table-fields { padding:2px 0 4px 32px; font-size:11px; color:var(--muted) }
+.field { display:block; width:100%; text-align:left; border:0; background:none; padding:5px 2px; font:11px var(--mono) }
+.field:hover { color:var(--primary) }
+.editor-card { position:relative }
+.editor-body { flex:1; min-height:0; position:relative; display:flex; overflow:hidden }
+.gutter { flex:none; width:26px; overflow:hidden; position:relative; z-index:1; background:transparent; color:#7384a0; font:var(--code-size)/var(--code-line) var(--mono); text-align:right; padding:6px 6px 0 0; white-space:pre }
+.code-area { flex:1; min-width:0; position:relative; overflow:hidden }
+.code-highlight,.code-input { position:absolute; inset:0; margin:0; border:0; border-radius:0; padding:6px 8px 24px 0; font:var(--code-size)/var(--code-line) var(--mono); letter-spacing:0; tab-size:2; white-space:pre; overflow-wrap:normal; text-align:left }
+.code-highlight { pointer-events:none; overflow:visible; color:#273247; min-width:100%; min-height:100%; width:max-content }
+.code-input { resize:none; width:100%; height:100%; background:transparent; color:transparent; -webkit-text-fill-color:transparent; caret-color:#142d49; overflow:auto; outline:0 !important }
+.code-input::selection { background:rgba(133,180,255,.43) }
+.active-line { position:absolute; height:var(--code-line); left:0; right:0; background:var(--active); pointer-events:none }
+.sql-key { color:#a000c8 } .sql-string { color:#ff4c10 } .sql-comment { color:#6f8491 } .sql-num { color:#167d65 } .sql-fn { color:#125baf }
+.editor-card.drop-over { outline:2px solid var(--primary); outline-offset:-2px }
+.dialog-footer { min-height:60px; flex:none; padding:12px 24px 10px 28px; display:flex; align-items:center; gap:12px }
+.prefix { display:flex; align-items:center; gap:4px; margin-right:auto; cursor:pointer; font-size:14px }
+.prefix input { appearance:none; width:18px; height:18px; border:1px solid #c4c4c4; border-radius:5px; margin:0; cursor:pointer }
+.prefix input:checked { background:var(--primary); border-color:var(--primary) }
+.prefix input:checked::after { content:'✓'; display:block; color:#fff; text-align:center; line-height:16px }
+.button { min-height:36px; border-radius:5px; border:1px solid #c4cada; padding:0 16px; background:var(--paper); color:var(--ink); font-size:14px; display:inline-flex; align-items:center; justify-content:center; gap:6px; white-space:nowrap }
+.button:hover { background:var(--hover) }
+.button.primary { background:var(--primary); border-color:var(--primary); color:#fff }
+.button.primary:hover { background:var(--primary-hover) }
+.button.check { background:var(--accent); border-color:var(--accent); color:#151515; padding:0 13px }
+.button.danger { background:var(--danger); border-color:var(--danger); color:#fff }
+/* Переработанная панель: один скролл, фиксированный поиск, понятные подписи. */
+.function-header { justify-content:space-between }
+.function-heading { display:flex; align-items:center; gap:9px }
+.icon-button { display:inline-grid; place-items:center; width:27px; height:27px; padding:0; border:0; border-radius:4px; background:none; color:#8190a3; flex:none }
+.icon-button:hover { background:var(--selected); color:var(--primary-hover) }
+.icon-button.delete:hover { color:var(--danger); background:#fbefef }
+.icon-button svg { width:14px; height:14px }
+.function-search-wrap { padding:12px 12px 8px; flex:none }
+.function-search { display:flex; align-items:center; gap:7px; height:33px; border:1px solid #d4dce6; border-radius:6px; padding:0 8px; color:#8090a6; background:#fff }
+.function-search:focus-within { border-color:var(--primary); box-shadow:0 0 0 2px #5294de14 }
+.function-search input { width:100%; min-width:0; height:100%; border:0; outline:0; background:none; font-size:12px }
+.function-search input::placeholder { color:#8290a2 }
+.clear-search { width:20px; height:23px }
+.functions-scroll { flex:1; overflow-y:auto; min-height:0; padding:0 7px 10px; scrollbar-width:thin; scrollbar-color:var(--scroll) transparent; overscroll-behavior:contain; scroll-behavior:auto }
+.functions-scroll::-webkit-scrollbar,.tables::-webkit-scrollbar { width:6px }
+.functions-scroll::-webkit-scrollbar-thumb,.tables::-webkit-scrollbar-thumb { background:var(--scroll); border-radius:4px }
+.function-group + .function-group { margin-top:9px; padding-top:8px; border-top:1px solid #edf0f4 }
+.group-heading { display:flex; align-items:center; min-height:30px; padding-right:3px; gap:2px }
+.group-toggle { display:flex; align-items:center; gap:6px; flex:1; min-width:0; padding:5px 5px; border:0; border-radius:4px; background:none; text-align:left; font-size:12px; font-weight:600; color:var(--ink) }
+.group-toggle:hover { background:var(--hover) }
+.group-toggle .chev { width:12px; height:12px; color:#6e83a0; transition:transform .13s }
+.group-toggle[aria-expanded=false] .chev { transform:rotate(-90deg) }
+.conversion-info { width:24px; height:24px; cursor:help; display:grid; place-items:center; color:#94a0b0; flex:none }
+.conversion-info svg { width:13px; height:13px }
+.function-row { display:flex; align-items:center; position:relative; border-radius:5px; min-height:36px; margin:1px 2px }
+.function-row:hover { background:var(--hover) }
+.function-row:focus-within { background:var(--hover) }
+.insert-function { border:0; background:none; border-radius:5px; display:flex; align-items:center; min-width:0; flex:1; min-height:36px; padding:3px 9px 3px 18px; text-align:left; gap:6px; cursor:pointer }
+.insert-function:focus-visible { outline-offset:-2px }
+.function-copy { min-width:0; flex:1; display:block }
+.function-name { display:block; font:12.5px/17px var(--mono); color:#263c56; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.function-name.human { font-family:var(--font); font-size:12.5px }
+.function-description { display:block; font-size:11px; line-height:13px; color:#738196; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:400 }
+.insert-arrow { width:13px; height:13px; color:var(--primary); opacity:0; flex:none }
+.function-row:hover .insert-arrow,.insert-function:focus-visible .insert-arrow { opacity:1 }
+.personal-label { margin:9px 11px 4px 18px; display:flex; align-items:center; gap:5px; color:#8190a2; font-size:10.5px; line-height:20px }
+.personal-label::after { content:''; flex:1; height:1px; margin-left:3px; background:#edf0f4 }
+.personal-label svg { width:11px; height:11px; stroke-width:1.7 }
+.personal-actions { display:flex; align-items:center; margin-right:4px; gap:0 }
+.personal-actions .icon-button { width:24px; height:28px; color:#8a98a9 }
+.personal-actions .icon-button:hover { color:var(--primary-hover) }
+.personal-actions .delete:hover { color:var(--danger) }
+.personal-row .insert-function { padding-right:2px }
+.personal-row .function-description { font-family:var(--mono); font-size:10px }
+.personal-empty { padding:5px 18px 3px; color:#8894a3; font-size:11px; line-height:16px }
+.create-template { min-height:32px; display:flex; align-items:center; gap:6px; margin:6px 8px 2px 10px; width:calc(100% - 18px); border:1px dashed #c8d7e9; border-radius:5px; background:none; text-align:left; padding:5px 8px; color:#4c82b9; font-size:12px }
+.create-template:hover { background:var(--hover); border-color:var(--primary) }
+.create-template svg { width:14px; height:14px }
+.search-empty { padding:35px 14px; text-align:center; color:#8793a4; font-size:12px; line-height:18px }
+.search-empty svg { width:25px; height:25px; margin:0 auto 12px; display:block; color:#b0bdcd }
+.search-empty strong { font-weight:500; color:#526780; display:block; margin-bottom:3px }
+mark { padding:0; color:inherit; background:#e1edfc; border-radius:2px }
+.storage-warning { margin:5px 13px; font-size:11px; color:#946b20 }
+.functions-card.collapsed .function-search-wrap,.functions-card.collapsed .functions-scroll,.functions-card.collapsed .function-heading span { display:none }
+.functions-card.collapsed .card-header { padding:0; justify-content:center }
+.functions-card.collapsed .function-heading { gap:0 }
+.source-card.collapsed .source-search,.source-card.collapsed .tables,.source-card.collapsed .card-header span { display:none }
+.source-card.collapsed .card-header { padding:0; justify-content:center }
+.toast { position:fixed; bottom:74px; left:50%; transform:translateX(-50%) translateY(8px); z-index:30; max-width:min(550px,90vw); padding:10px 15px; border:1px solid #d5dfeb; border-radius:6px; background:#fff; color:#425b76; box-shadow:0 4px 20px #182e4f20; font-size:12px; opacity:0; pointer-events:none; transition:.15s }
+.toast.visible { opacity:1; transform:translateX(-50%) translateY(0) }
+/* Диалоги личного шаблона. Native dialog обеспечивает focus trap и Escape. */
+dialog { width:min(520px,calc(100vw - 36px)); max-height:calc(100vh - 40px); overflow:auto; border:1px solid var(--line); border-radius:9px; padding:0; background:#fff; color:var(--text); box-shadow:0 12px 48px #142d4930 }
+dialog::backdrop { background:rgba(22,35,53,.24) }
+.modal-header { padding:19px 22px 15px; display:flex; align-items:center; gap:12px; border-bottom:1px solid #edf0f4 }
+.modal-header h2 { margin:0; flex:1; font-size:17px; font-weight:500; color:#213851 }
+.modal-header .icon-button { margin:-4px -7px -4px 0 }
+.modal-body { padding:19px 22px 18px }
+.modal-intro { font-size:12px; line-height:18px; color:#77859a; margin:0 0 18px }
+.form-label { display:block; font-size:12px; font-weight:600; color:#425871; margin-bottom:6px }
+.form-field { width:100%; border:1px solid #cfd8e3; border-radius:5px; outline:0; background:#fff; padding:9px 10px; font-size:13px }
+.form-field:focus { border-color:var(--primary); box-shadow:0 0 0 2px #5294de13 }
+.form-field[aria-invalid=true] { border-color:var(--danger) }
+.form-field::placeholder { color:#a0aaba }
+textarea.form-field { resize:vertical; min-height:108px; max-height:240px; font:12px/19px var(--mono) }
+.field-help { color:#8895a7; font-size:11px; line-height:16px; margin:6px 0 18px }
+.argument-row { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:6px }
+.argument-row .form-label { margin:0 }
+.argument-button { border:0; background:var(--hover); color:#4e80b2; padding:3px 7px; border-radius:4px; font-size:11px; display:flex; align-items:center; gap:4px }
+.argument-button:hover { background:var(--selected) }
+.argument-button svg { width:12px; height:12px }
+.field-help code { font:10.5px var(--mono); color:#647f9d; background:#f1f5fa; padding:1px 3px; border-radius:3px }
+.preview-label { color:#8794a6; font-size:11px; margin:0 0 6px }
+.snippet-preview { min-height:41px; max-height:110px; overflow:auto; margin:0; padding:10px; border:1px solid #e3eaf3; border-radius:5px; background:#f8fafd; white-space:pre-wrap; overflow-wrap:anywhere; color:#536f8d; font:12px/19px var(--mono) }
+.preview-placeholder { color:#8f9dae; font:12px var(--font) }
+.snippet-arg { color:#4587ca; background:#e6f0fb; border-radius:3px; padding:1px 3px }
+.form-error { color:var(--danger); font-size:11px; line-height:16px; margin:5px 0 0 }
+.modal-actions { padding:14px 22px 18px; border-top:1px solid #edf0f4; display:flex; justify-content:flex-end; gap:9px }
+.modal-actions .button { min-height:34px; padding:0 13px; font-size:13px }
+.delete-dialog { width:min(410px,calc(100vw - 36px)) }
+.delete-dialog .modal-body { font-size:13px; line-height:20px; overflow-wrap:anywhere }
+@media(max-width:1150px) { :root { --right-width:268px } .prefix { font-size:12px } }
+@media(max-width:980px) { .source-card,.left-split { display:none } .workspace { grid-template-columns:minmax(220px,1fr) 21px var(--right-width) } }
+@media(max-width:760px) { body { padding:0 } .editor-dialog { overflow:auto; min-height:100%; height:auto } .dialog-title { padding:14px 16px } .workspace { flex:none; height:calc(100dvh - 125px); min-height:450px; grid-template-columns:minmax(220px,1fr) 12px 244px; padding:0 12px } .source-card,.left-split { display:none } .dialog-footer { padding:12px; gap:7px; flex-wrap:wrap } .prefix { flex-basis:100% } .dialog-footer .button { font-size:12px; padding:0 10px } }
+@media(max-width:540px) { .workspace { display:flex; flex-direction:column; height:auto; min-height:0; gap:12px } .workspace>.split { display:none } .editor-card { flex:none; height:300px } .functions-card { flex:none; height:520px } .argument-row { align-items:flex-start } .modal-body { padding:16px } .modal-header { padding:16px } .modal-actions { padding:12px 16px 16px } }
+@media(prefers-reduced-motion:reduce) { * { transition:none !important } }
+</style>
+</head>
+<body>
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+  <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><path d="m7 8-4 4 4 4m10-8 4 4-4 4m-4-12-2 16"/></symbol>
+  <symbol id="i-fn" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 17h1c1 0 2-2 2-5V9c0-2 1-3 3-3h2M8 11h8"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+  <symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="1.5"/><path d="M3 9h18M9 3v18"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="m15 4 5 5M4 15 15 4a2 2 0 0 1 5 5L9 20l-6 1z"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6m4-6v6"/></symbol>
+  <symbol id="i-insert" viewBox="0 0 24 24"><path d="M18 5v8a3 3 0 0 1-3 3H5m4-4-4 4 4 4"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></symbol>
+</defs></svg>
+<main class="editor-dialog" aria-labelledby="page-title">
+  <h1 class="dialog-title" id="page-title">Расширенный редактор</h1>
+  <div class="workspace" id="workspace">
+    <aside class="card source-card" id="source-card" aria-label="Таблицы источника данных">
+      <header class="card-header"><svg class="database" aria-hidden="true"><use href="#i-db"/></svg><span>dwh_demo_portal</span></header>
+      <label class="source-search"><svg aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="table-search" placeholder="Поиск таблиц…" aria-label="Поиск таблиц"></label>
+      <div class="tables" id="tables"></div>
+    </aside>
+    <div class="split left-split"><button class="edge" id="toggle-left" aria-label="Свернуть таблицы" aria-expanded="true"><svg aria-hidden="true"><use href="#i-left"/></svg></button></div>
+    <section class="card editor-card" id="editor-card" aria-labelledby="sql-heading">
+      <header class="card-header"><svg aria-hidden="true"><use href="#i-code"/></svg><span id="sql-heading">SQL-запрос</span></header>
+      <div class="editor-body">
+        <div class="active-line" id="active-line"></div>
+        <div class="gutter" aria-hidden="true"><div id="gutter-lines">1</div></div>
+        <div class="code-area">
+          <pre class="code-highlight" id="code-highlight" aria-hidden="true"></pre>
+          <textarea class="code-input" id="sql-input" wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="SQL-запрос"></textarea>
+        </div>
+      </div>
+    </section>
+    <div class="split"><button class="edge" id="toggle-right" aria-label="Свернуть функции" aria-expanded="true"><svg aria-hidden="true"><use href="#i-right"/></svg></button></div>
+    <aside class="card functions-card" id="functions-card" aria-label="Функции">
+      <header class="card-header function-header"><div class="function-heading"><svg aria-hidden="true"><use href="#i-fn"/></svg><span>Функции</span></div></header>
+      <div class="function-search-wrap"><label class="function-search"><svg aria-hidden="true"><use href="#i-search"/></svg><input id="function-search" type="text" placeholder="Найти функцию..." aria-label="Поиск по названиям функций и алиасам" autocomplete="off"><button class="icon-button clear-search" id="clear-search" type="button" aria-label="Очистить поиск" hidden><svg aria-hidden="true"><use href="#i-x"/></svg></button></label></div>
+      <div class="functions-scroll" id="functions-scroll"><div id="function-groups"></div><div class="search-empty" id="search-empty" hidden><svg aria-hidden="true"><use href="#i-search"/></svg><strong>Ничего не найдено</strong>Попробуйте другое название<br>функции или шаблона</div><p class="storage-warning" id="storage-warning" hidden>Хранилище браузера недоступно. Шаблоны сохранятся только до закрытия страницы.</p></div>
+    </aside>
+  </div>
+  <footer class="dialog-footer">
+    <label class="prefix"><input type="checkbox" id="prefix-table">Добавлять имя таблицы при вставке поля</label>
+    <button class="button check" id="check-sql">Проверить запрос</button><button class="button" id="cancel-sql">Отмена</button><button class="button primary" id="accept-sql">Принять</button>
+  </footer>
+</main>
+<dialog id="template-dialog" aria-labelledby="template-title" aria-describedby="template-intro">
+  <form id="template-form" novalidate>
+    <header class="modal-header"><h2 id="template-title">Новый шаблон</h2><button class="icon-button" type="button" data-close="template-dialog" aria-label="Закрыть окно"><svg aria-hidden="true"><use href="#i-x"/></svg></button></header>
+    <div class="modal-body">
+      <p class="modal-intro" id="template-intro">Шаблон будет виден только вам.</p>
+      <label class="form-label" for="template-alias">Название</label>
+      <input class="form-field" id="template-alias" maxlength="64" placeholder="Например, Выручка без НДС" autocomplete="off" required aria-describedby="alias-error">
+      <p class="form-error" id="alias-error" hidden></p><p class="field-help">Так шаблон будет называться в списке функций.</p>
+      <div class="argument-row"><label class="form-label" for="template-expression">Выражение</label><button class="argument-button" type="button" id="add-argument"><svg aria-hidden="true"><use href="#i-plus"/></svg>Аргумент</button></div>
+      <textarea class="form-field" id="template-expression" maxlength="4000" spellcheck="false" placeholder="SUM({{значение}}) * 0.8" required aria-describedby="expression-error expression-help"></textarea>
+      <p class="form-error" id="expression-error" hidden></p>
+      <p class="field-help" id="expression-help">Аргумент (<code>{{значение}}</code>) - место расположения каретки после вставки функции. При наличии выделенного участка кода, на момент вставки, он будет использован в качестве аргумента функции.</p>
+      <p class="preview-label">Предпросмотр вставки</p><pre class="snippet-preview" id="snippet-preview"><span class="preview-placeholder">Здесь появится ваше выражение</span></pre>
+    </div>
+    <footer class="modal-actions"><button class="button" type="button" data-close="template-dialog">Отмена</button><button class="button primary" type="submit" id="save-template">Сохранить шаблон</button></footer>
+  </form>
+</dialog>
+<dialog id="delete-dialog" class="delete-dialog" aria-labelledby="delete-title">
+  <header class="modal-header"><h2 id="delete-title">Удалить шаблон?</h2><button class="icon-button" type="button" data-close="delete-dialog" aria-label="Закрыть окно"><svg aria-hidden="true"><use href="#i-x"/></svg></button></header>
+  <div class="modal-body">«<span id="delete-alias"></span>» будет удалён из ваших шаблонов.</div>
+  <footer class="modal-actions"><button class="button" type="button" data-close="delete-dialog" autofocus>Отмена</button><button class="button danger" type="button" id="confirm-delete">Удалить</button></footer>
+</dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="sr" id="live-status" role="status" aria-live="polite"></div>
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const icon = name => `<svg aria-hidden="true"><use href="#i-${name}"/></svg>`;
+const escapeHtml = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ARG = '{{значение}}';
+const originalSql = 'SELECT "Год", "Регион", "Выручка", "Средняя скидка", "Январь", "Февраль", "Март", "Месяц"\nFROM demo.sales_by_month\n\n';
+const sql = $('sql-input');
+sql.value = originalSql;
+let savedRange = {start:sql.value.length, end:sql.value.length};
+let editingId = null, deletingId = null, toastTimer, draggedId = null;
+let dialogOpener = null;
+let persistentStorage = true;
+// demoUser позволяет проверить два независимых локальных профиля. Реальный userId должен приходить от сервера.
+const demoUser = new URLSearchParams(location.search).get('demoUser') || 'demo-user';
+const storageKey = 'modus-bi:function-templates:v1:' + demoUser;
+const builtins = [
+  {id:'sum',group:'aggregate',name:'SUM',description:'Сумма значений',template:`SUM(${ARG})`},
+  {id:'avg',group:'aggregate',name:'AVG',description:'Среднее значение',template:`AVG(${ARG})`},
+  {id:'min',group:'aggregate',name:'MIN',description:'Минимальное значение',template:`MIN(${ARG})`},
+  {id:'max',group:'aggregate',name:'MAX',description:'Максимальное значение',template:`MAX(${ARG})`},
+  {id:'count',group:'aggregate',name:'COUNT',description:'Количество значений',template:`COUNT(${ARG})`},
+  {id:'count-distinct',group:'aggregate',name:'COUNT DISTINCT',description:'Количество уникальных значений',template:`COUNT(DISTINCT ${ARG})`},
+  {id:'str',group:'conversion',name:'STR',description:'Преобразовать в строку',template:`STR(${ARG})`},
+  {id:'number',group:'conversion',name:'NUM',human:true,description:'Преобразовать в число',template:`CAST(${ARG} AS NUMERIC)`,note:'Предварительный синтаксис. Требует согласования с разработкой.'},
+  {id:'date',group:'conversion',name:'DATE',human:true,description:'Преобразовать в дату',template:`CAST(${ARG} AS DATE)`,note:'Предварительный синтаксис. Требует согласования с разработкой.'},
+  {id:'avgd',group:'custom',name:'AVGD',description:'Сумма / количество уникальных',template:`SUM(${ARG}) / COUNT(DISTINCT(${ARG}))`},
+  {id:'row-level',group:'custom',name:'ROW_LEVEL',description:'Условие уровня строки',template:`!ROW_LEVEL! = '${ARG}'`},
+  {id:'format-number',group:'custom',name:'FORMAT NUMBER',description:'Форматирование числа',template:`'<format-number>'${ARG}'</format-number>'`}
+];
+const sections = [{id:'aggregate',name:'Агрегации'}, {id:'conversion',name:'Приведение типов'}, {id:'custom',name:'Пользовательские'}];
+const closedGroups = new Set();
+let personal = [];
+try {
+  const loaded = JSON.parse(localStorage.getItem(storageKey) || '[]');
+  if (Array.isArray(loaded)) personal = loaded.filter(x => x && typeof x.id === 'string' && /^own-[\w-]+$/.test(x.id) && typeof x.name === 'string' && x.name.trim() && x.name.length <= 64 && typeof x.template === 'string' && x.template.trim() && x.template.length <= 4000).map(x => ({id:x.id,name:x.name,template:x.template,group:'custom',personal:true,human:true}));
+} catch (_) { persistentStorage = false; }
+function persist() {
+  try { localStorage.setItem(storageKey, JSON.stringify(personal)); persistentStorage = true; }
+  catch (_) { persistentStorage = false; }
+  $('storage-warning').hidden = persistentStorage;
+}
+function announce(message) { $('live-status').textContent = message; }
+function toast(message) {
+  clearTimeout(toastTimer); $('toast').textContent = message; $('toast').classList.add('visible');
+  toastTimer = setTimeout(() => $('toast').classList.remove('visible'), 3300);
+}
+function highlightName(name, query) {
+  if (!query) return escapeHtml(name);
+  const index = name.toLocaleLowerCase('ru').indexOf(query.toLocaleLowerCase('ru'));
+  return index < 0 ? escapeHtml(name) : escapeHtml(name.slice(0,index)) + '<mark>' + escapeHtml(name.slice(index,index+query.length)) + '</mark>' + escapeHtml(name.slice(index+query.length));
+}
+function functionRow(item, query) {
+  const preview = item.template.split(ARG).join('…');
+  const description = item.personal ? preview : item.description;
+  const label = 'Вставить ' + item.name;
+  return `<div class="function-row${item.personal?' personal-row':''}" data-row="${escapeHtml(item.id)}"><button class="insert-function" type="button" draggable="true" data-insert="${escapeHtml(item.id)}" aria-label="${escapeHtml(label)}" title="${escapeHtml(item.name+' · '+preview+(item.note?'\n'+item.note:''))}"><span class="function-copy"><span class="function-name${item.human?' human':''}">${highlightName(item.name,query)}</span><span class="function-description">${escapeHtml(description)}</span></span>${item.personal?'':icon('insert').replace('<svg ','<svg class="insert-arrow" ')}</button>${item.personal?`<div class="personal-actions"><button class="icon-button" type="button" data-edit="${escapeHtml(item.id)}" aria-label="Редактировать ${escapeHtml(item.name)}" title="Редактировать шаблон">${icon('edit')}</button><button class="icon-button delete" type="button" data-delete="${escapeHtml(item.id)}" aria-label="Удалить ${escapeHtml(item.name)}" title="Удалить шаблон">${icon('trash')}</button></div>`:''}</div>`;
+}
+function renderFunctions() {
+  const query = $('function-search').value.trim();
+  const matches = item => item.name.toLocaleLowerCase('ru').includes(query.toLocaleLowerCase('ru'));
+  const items = [...builtins,...personal];
+  let count = 0;
+  $('function-groups').innerHTML = sections.map(section => {
+    const group = items.filter(x => x.group === section.id && matches(x));
+    if (query && !group.length) return '';
+    count += group.length;
+    const opened = !closedGroups.has(section.id);
+    const own = group.filter(x => x.personal), standard = group.filter(x => !x.personal);
+    const create = `<button class="create-template" type="button" data-create>${icon('plus')}Создать шаблон</button>`;
+    return `<section class="function-group" aria-label="${section.name}"><div class="group-heading"><button type="button" class="group-toggle" data-group="${section.id}" aria-expanded="${!!opened}" aria-controls="group-${section.id}">${icon('down').replace('<svg ','<svg class="chev" ')}<span>${section.name}</span></button>${section.id==='custom'?`<button type="button" class="icon-button" data-create title="Создать личный шаблон" aria-label="Создать шаблон в разделе Пользовательские">${icon('plus')}</button>`:''}</div><div id="group-${section.id}"${opened?'':' hidden'}>${standard.map(x=>functionRow(x,query)).join('')}${section.id==='custom'?`${!query||own.length?`<div class="personal-label">${icon('lock')}Мои шаблоны</div>`:''}${own.map(x=>functionRow(x,query)).join('')}${!query&&!personal.length?'<div class="personal-empty">Пока нет личных шаблонов</div>':''}${!query?create:''}`:''}</div></section>`;
+  }).join('');
+  $('search-empty').hidden = !query || count > 0;
+  $('clear-search').hidden = !query;
+  $('storage-warning').hidden = persistentStorage;
+  announce(query ? `Найдено функций: ${count}` : '');
+}
+function syntaxHighlight(value) {
+  const re = /--[^\n]*|\/\*[\s\S]*?\*\/|'(?:''|[^'])*'|"(?:""|[^"])*"|\b(?:SELECT|FROM|WHERE|AS|AND|OR|NOT|NULL|IS|BY|GROUP|ORDER|HAVING|JOIN|ON|LEFT|RIGHT|DISTINCT|CASE|WHEN|THEN|ELSE|END|NUMERIC|DATE)\b|\b(?:SUM|AVG|MIN|MAX|COUNT|STR|CAST)\b|\b\d+(?:\.\d+)?\b/gi;
+  let html = '', last = 0;
+  for (const m of value.matchAll(re)) {
+    html += escapeHtml(value.slice(last,m.index));
+    const token = m[0];
+    const type = /^(--|\/\*)/.test(token) ? 'comment' : /^['"]/.test(token) ? 'string' : /^\d/.test(token) ? 'num' : /^(SUM|AVG|MIN|MAX|COUNT|STR|CAST)$/i.test(token) ? 'fn' : 'key';
+    html += `<span class="sql-${type}">${escapeHtml(token)}</span>`; last = m.index+token.length;
+  }
+  return html + escapeHtml(value.slice(last)) + '\n';
+}
+function syncEditor() {
+  $('code-highlight').innerHTML = syntaxHighlight(sql.value);
+  $('gutter-lines').textContent = Array.from({length:sql.value.split('\n').length},(_,i)=>i+1).join('\n');
+  updateActiveLine(); syncScroll();
+}
+function updateActiveLine() {
+  const line = sql.value.slice(0,sql.selectionStart).split('\n').length-1;
+  $('active-line').style.top = (6+line*19.5-sql.scrollTop) + 'px';
+}
+function syncScroll() {
+  $('code-highlight').style.transform = `translate(${-sql.scrollLeft}px,${-sql.scrollTop}px)`;
+  $('gutter-lines').style.transform = `translateY(${-sql.scrollTop}px)`;
+  updateActiveLine();
+}
+function rememberRange() { savedRange = {start:sql.selectionStart,end:sql.selectionEnd}; updateActiveLine(); }
+['select','click','keyup','input','focus','blur'].forEach(name=>sql.addEventListener(name,rememberRange));
+document.addEventListener('selectionchange',()=>{ if(document.activeElement===sql) rememberRange(); });
+sql.addEventListener('input',syncEditor);
+sql.addEventListener('scroll',syncScroll);
+// Native execCommand insertText сохраняет Undo в браузере; fallback нужен для браузеров без команды.
+function replaceRange(text,start,end,selectStart,selectEnd=selectStart) {
+  sql.focus({preventScroll:true}); sql.setSelectionRange(start,end);
+  const scroll = {top:sql.scrollTop,left:sql.scrollLeft};
+  let inserted = false;
+  try { inserted = document.execCommand('insertText',false,text); } catch (_) {}
+  if (!inserted) { sql.setRangeText(text,start,end,'end'); sql.dispatchEvent(new Event('input',{bubbles:true})); }
+  sql.setSelectionRange(selectStart,selectEnd); savedRange = {start:selectStart,end:selectEnd};
+  sql.scrollTop = scroll.top; sql.scrollLeft = scroll.left;
+  const caretTop = 6 + (sql.value.slice(0,selectStart).split('\n').length-1)*19.5;
+  if(caretTop < sql.scrollTop) sql.scrollTop = caretTop;
+  if(caretTop+19.5 > sql.scrollTop+sql.clientHeight) sql.scrollTop = caretTop+19.5-sql.clientHeight+24;
+  syncEditor();
+}
+function insertItem(id) {
+  const item = [...builtins,...personal].find(x=>x.id===id); if(!item) return;
+  const {start,end} = savedRange;
+  const selected = sql.value.slice(start,end);
+  const markerAt = item.template.indexOf(ARG);
+  const text = item.template.split(ARG).join(selected);
+  const cursor = start + (markerAt < 0 ? text.length : markerAt + selected.length);
+  replaceRange(text,start,end,cursor);
+  announce(`Вставлено: ${item.name}. Фокус в SQL-запросе.`);
+}
+// Сохраняем выделение при уходе в поиск, диалоги и на кнопки; клик не меняет диапазон SQL.
+$('function-groups').addEventListener('click',event=>{
+  const button = event.target.closest('button'); if(!button) return;
+  if(button.dataset.insert) insertItem(button.dataset.insert);
+  else if(button.dataset.edit) openTemplate(button.dataset.edit,button);
+  else if(button.dataset.delete) openDelete(button.dataset.delete,button);
+  else if(button.hasAttribute('data-create')) openTemplate(null,button);
+  else if(button.dataset.group) {
+    const id = button.dataset.group;
+    closedGroups.has(id) ? closedGroups.delete(id) : closedGroups.add(id);
+    renderFunctions(); document.querySelector(`[data-group="${id}"]`)?.focus();
+  }
+});
+$('function-search').addEventListener('input',()=>{if($('function-search').value.trim())closedGroups.clear();renderFunctions();$('functions-scroll').scrollTop=0;});
+$('function-search').addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();$('function-search').value='';renderFunctions();}});
+$('clear-search').addEventListener('click',()=>{$('function-search').value='';renderFunctions();$('function-search').focus();});
+function clearErrors() { ['alias','expression'].forEach(name=>{$(name+'-error').hidden=true;$('template-'+name).removeAttribute('aria-invalid');}); }
+function openTemplate(id,opener) {
+  editingId=id; dialogOpener=opener;
+  const item=personal.find(x=>x.id===id);
+  $('template-title').textContent=item?'Редактировать шаблон':'Новый шаблон';
+  $('template-alias').value=item?.name||''; $('template-expression').value=item?.template||'';
+  $('save-template').textContent=item?'Сохранить изменения':'Сохранить шаблон';
+  clearErrors(); updatePreview(); $('template-dialog').showModal(); $('template-alias').focus();
+}
+function updatePreview() {
+  const value=$('template-expression').value;
+  const selected=sql.value.slice(savedRange.start,savedRange.end);
+  $('snippet-preview').innerHTML=value ? value.split(ARG).map(escapeHtml).join(`<span class="snippet-arg">${escapeHtml(selected||'значение')}</span>`) : '<span class="preview-placeholder">Здесь появится ваше выражение</span>';
+}
+$('template-expression').addEventListener('input',()=>{updatePreview();$('expression-error').hidden=true;$('template-expression').removeAttribute('aria-invalid');});
+$('template-alias').addEventListener('input',()=>{$('alias-error').hidden=true;$('template-alias').removeAttribute('aria-invalid');});
+$('add-argument').addEventListener('click',()=>{
+  const field=$('template-expression'); const start=field.selectionStart,end=field.selectionEnd;
+  if(field.value.length-(end-start)+ARG.length>4000) { formError('expression','Выражение не должно превышать 4000 символов.'); return; }
+  field.setRangeText(ARG,start,end,'end'); field.focus(); updatePreview();
+});
+function formError(name,message) { $(name+'-error').textContent=message;$(name+'-error').hidden=false;$('template-'+name).setAttribute('aria-invalid','true');$('template-'+name).focus(); }
+$('template-form').addEventListener('submit',event=>{
+  event.preventDefault(); clearErrors();
+  const name=$('template-alias').value.trim(), template=$('template-expression').value.trim();
+  if(!name) return formError('alias','Введите название шаблона.');
+  if(name.length>64) return formError('alias','Название не должно превышать 64 символа.');
+  if([...builtins,...personal].some(x=>x.id!==editingId && x.name.toLocaleLowerCase('ru')===name.toLocaleLowerCase('ru'))) return formError('alias','Такое название уже есть. Выберите другое.');
+  if(!template) return formError('expression','Введите выражение для вставки.');
+  if(template.length>4000) return formError('expression','Выражение не должно превышать 4000 символов.');
+  const wasEditing=!!editingId;
+  const id=editingId||'own-'+(globalThis.crypto?.randomUUID?.() || Date.now().toString(36)+Math.random().toString(36).slice(2));
+  const item={id,name,template,group:'custom',personal:true,human:true};
+  if(editingId) personal=personal.map(x=>x.id===editingId?item:x); else personal.push(item);
+  persist(); $('function-search').value=''; closedGroups.delete('custom'); renderFunctions();
+  dialogOpener=null; $('template-dialog').close();
+  const row=document.querySelector(`[data-row="${id}"]`); row?.scrollIntoView({block:'nearest'}); row?.querySelector('[data-insert]')?.focus({preventScroll:true});
+  toast(persistentStorage ? (wasEditing?'Изменения сохранены в этом браузере':'Шаблон сохранён в этом браузере') : 'Шаблон доступен до закрытия страницы');
+});
+function openDelete(id,opener) {
+  const item=personal.find(x=>x.id===id); if(!item) return;
+  deletingId=id;dialogOpener=opener;$('delete-alias').textContent=item.name;$('delete-dialog').showModal();
+}
+$('confirm-delete').addEventListener('click',()=>{
+  personal=personal.filter(x=>x.id!==deletingId); persist(); renderFunctions(); dialogOpener=null; $('delete-dialog').close();
+  document.querySelector('.create-template')?.focus(); toast('Шаблон удалён');
+});
+document.querySelectorAll('[data-close]').forEach(button=>button.addEventListener('click',()=>$(button.dataset.close).close()));
+['template-dialog','delete-dialog'].forEach(id=>{
+  $(id).addEventListener('close',()=>{if(dialogOpener?.isConnected) dialogOpener.focus({preventScroll:true});});
+  $(id).addEventListener('keydown',event=>{
+    if(event.key!=='Tab') return;
+    const controls=[...$(id).querySelectorAll('button:not(:disabled),input:not(:disabled),textarea:not(:disabled)')].filter(x=>x.getClientRects().length);
+    const first=controls[0],last=controls[controls.length-1];
+    if(event.shiftKey && document.activeElement===first){event.preventDefault();last?.focus();}
+    else if(!event.shiftKey && document.activeElement===last){event.preventDefault();first?.focus();}
+  });
+});
+// Drag & drop сохраняется. Сброс в редактор использует запомненную каретку, как в текущем портале.
+$('function-groups').addEventListener('dragstart',event=>{
+  const target=event.target.closest('[data-insert]'); if(!target) return;
+  draggedId=target.dataset.insert;
+  event.dataTransfer.effectAllowed='copy';
+  event.dataTransfer.setData('application/x-modus-function',draggedId);
+  event.dataTransfer.setData('text/plain',[...builtins,...personal].find(x=>x.id===draggedId).template.split(ARG).join(''));
+});
+$('function-groups').addEventListener('dragend',()=>{draggedId=null;$('editor-card').classList.remove('drop-over');});
+$('editor-card').addEventListener('dragover',event=>{if(draggedId){event.preventDefault();event.dataTransfer.dropEffect='copy';$('editor-card').classList.add('drop-over');}});
+$('editor-card').addEventListener('dragleave',event=>{if(!$('editor-card').contains(event.relatedTarget))$('editor-card').classList.remove('drop-over');});
+$('editor-card').addEventListener('drop',event=>{
+  if(!draggedId)return;event.preventDefault();const id=draggedId;draggedId=null;$('editor-card').classList.remove('drop-over');insertItem(id);
+});
+// Существующие окружающие элементы сохранены и работают локально.
+const tableNames=['fact_account_balance','sales_workdays','sales_by_month','shipments_current_year','sales_current_year','demo_dataset_3','demo_gantt','exchange_rates','product_types','sales_city','sales_main','sales_regions','quality_test','gantt_chart_data','graph_clients','graph_edges','graph_nodes','graph_partners','graph_sales','test_customers','test_employees','test_inventory','test_products','test_sales','demo_catalog_1','demo_catalog_2','demo_catalog_3','demo_catalog_4'];
+function renderTables() {
+  const query=$('table-search').value.trim().toLowerCase();
+  $('tables').innerHTML=tableNames.filter(x=>x.includes(query)).map(name=>`<div><button class="table-row" data-table="${name}" aria-expanded="false">${icon('right').replace('<svg ','<svg class="chev" ')}${icon('table')}<span class="table-name">${name}</span></button><div class="table-fields" hidden>${['Год','Регион','Выручка','Скидка'].map(field=>`<button class="field" data-field="${field}" data-owner="${name}" title="Двойной клик — вставить поле">${escapeHtml(field)}</button>`).join('')}</div></div>`).join('') || '<p class="personal-empty">Таблицы не найдены</p>';
+}
+$('table-search').addEventListener('input',renderTables);
+$('tables').addEventListener('click',event=>{const row=event.target.closest('[data-table]');if(row){const open=row.getAttribute('aria-expanded')!=='true';row.setAttribute('aria-expanded',String(open));row.nextElementSibling.hidden=!open;row.querySelector('use').setAttribute('href',open?'#i-down':'#i-right');}});
+$('tables').addEventListener('dblclick',event=>{const field=event.target.closest('[data-field]');if(field){const text=($('prefix-table').checked?field.dataset.owner+'.':'')+'"'+field.dataset.field+'"';const start=savedRange.start;replaceRange(text,start,savedRange.end,start+text.length);}});
+function togglePanel(side) {
+  const card=$(side==='left'?'source-card':'functions-card'),button=$('toggle-'+side);
+  const collapsed=card.classList.toggle('collapsed');
+  $('workspace').style.setProperty('--'+side+'-width',collapsed?'40px':side==='left'?'244px':'284px');
+  button.setAttribute('aria-expanded',String(!collapsed));
+  button.setAttribute('aria-label',(collapsed?'Развернуть ':'Свернуть ')+(side==='left'?'таблицы':'функции'));
+  button.querySelector('use').setAttribute('href',side==='left'?(collapsed?'#i-right':'#i-left'):(collapsed?'#i-left':'#i-right'));
+}
+$('toggle-left').addEventListener('click',()=>togglePanel('left'));$('toggle-right').addEventListener('click',()=>togglePanel('right'));
+$('check-sql').addEventListener('click',()=>toast(sql.value.trim()?'Локальный макет: проверка SQL требует подключения к источнику данных':'Введите SQL-запрос для проверки'));
+$('accept-sql').addEventListener('click',()=>toast('Локальный макет: текст SQL остаётся в редакторе'));
+$('cancel-sql').addEventListener('click',()=>{if(sql.value!==originalSql){sql.value=originalSql;savedRange={start:originalSql.length,end:originalSql.length};sql.setSelectionRange(savedRange.start,savedRange.end);syncEditor();toast('Восстановлен исходный SQL-пример');}else toast('Исходный SQL-пример уже открыт');});
+renderTables();renderFunctions();
+sql.setSelectionRange(sql.value.length,sql.value.length);syncEditor();
+})();
+</script>
+</body>
+</html>

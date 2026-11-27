@@ -1,0 +1,807 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Расширенный редактор — панель функций 3</title>
+<!-- Самостоятельный локальный UX-макет. Вымышленные таблицы, без API и внешних ресурсов.
+     Референс: текущий_вид_редактора.png; default-оформление DatasetEnhancedCodeEditor.
+     bi_react: 3eb1a52be92f5b3446d041e7cc88344e039e7a0e.
+     modusbi: ff537b0e020071d5722f2fbe138efd77c366934b.
+     HsHintButton / MUI InfoOutlined: иконка и стиль справки.
+     Каталог, варианты и частота вставок — предлагаемое поведение, не действующий API.
+     Частота хранится в localStorage отдельного демонстрационного пользователя.
+     Параметр URL demoUser позволяет проверить изоляцию демонстрационных историй.
+     Личные шаблоны удалены; готовые конструкции принадлежат встроенному справочнику.
+     В макете диалект переключается вручную; в продукте его определяет источник.
+     Синтаксис справочный: SQL не исполняется и не проверяется сервером.
+     InfoOutlined: Material Icons / MUI, Apache-2.0 / MIT. -->
+<style>
+
+:root {
+  --primary:#5294de; --primary-hover:#447fbe; --ink:#142d49; --text:#333;
+  --muted:#6a788b; --line:#dce3eb; --hover:#f3f7fc; --selected:#eaf2fc;
+  --paper:#fff; --active:rgba(59,130,246,.08); --scroll:#a6b7cd;
+  --danger:#b44444; --accent:#ffab00; --left-width:244px; --right-width:284px;
+  --font:Arial,Verdana,'Helvetica CY','Geneva CY',sans-serif;
+  --mono:Consolas,'Liberation Mono',monospace; --code-size:14px; --code-line:19.5px;
+}
+* { box-sizing:border-box }
+html,body { margin:0; height:100%; font:14px/1.4 var(--font); color:var(--text) }
+body { background:#757575; padding:3px 2px 3px 4px }
+button,input,textarea { font:inherit; color:inherit }
+button { cursor:pointer }
+button:disabled { cursor:default }
+button { -webkit-tap-highlight-color:transparent }
+button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible {
+  outline:2px solid var(--primary); outline-offset:2px;
+}
+button svg { pointer-events:none }
+svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round; flex:none }
+[hidden] { display:none !important }
+.sr { position:absolute; width:1px; height:1px; margin:-1px; padding:0; border:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
+.sprite { position:absolute; width:0; height:0; overflow:hidden }
+.editor-dialog { height:100%; display:flex; flex-direction:column; border-radius:5px; background:var(--paper); overflow:hidden }
+.dialog-title { margin:0; flex:none; padding:13px 20px 19px; font-size:18px; line-height:24px; font-weight:400 }
+.workspace { display:grid; grid-template-columns:var(--left-width) 21px minmax(250px,1fr) 21px var(--right-width); flex:1; min-height:0; padding:0 20px }
+.card { display:flex; flex-direction:column; border:1px solid var(--line); border-radius:9px; background:var(--paper); overflow:hidden; min-height:0; min-width:0 }
+.card-header { height:38px; display:flex; align-items:center; gap:9px; padding:0 10px; border-bottom:1px solid var(--line); font-size:13px; font-weight:600; color:var(--ink); flex:none }
+.card-header .database { width:19px; height:19px }
+.split { position:relative; display:flex; align-items:center; justify-content:center }
+.edge { width:16px; height:28px; padding:0; display:grid; place-items:center; background:var(--paper); border:1px solid var(--line); border-radius:5px; box-shadow:0 2px 5px #00000012; color:var(--primary) }
+.edge svg { width:12px; height:12px }
+.edge:hover { background:var(--hover); border-color:var(--primary) }
+.source-search { margin:12px 12px 9px; height:32px; border:1px solid #ddd; border-radius:9px; display:flex; align-items:center; gap:8px; padding:0 10px; color:#73819a; flex:none }
+.source-search input { min-width:0; width:100%; border:0; outline:0; background:none; font-size:12px }
+.source-search:focus-within { border-color:var(--primary) }
+.tables { overflow:auto; flex:1; padding:0 6px 4px 8px; scrollbar-width:thin; scrollbar-color:var(--scroll) transparent }
+.table-row { height:28px; display:flex; align-items:center; gap:6px; width:100%; padding:0 6px; border:0; background:none; font-size:12px; text-align:left }
+.table-row:hover { background:#f9f9f9 }
+.table-row > svg { width:13px; height:13px; color:#7c89a0 }
+.table-row .chev { width:11px; height:11px; color:#666 }
+.table-name { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.table-fields { padding:2px 0 4px 32px; font-size:11px; color:var(--muted) }
+.field { display:block; width:100%; text-align:left; border:0; background:none; padding:5px 2px; font:11px var(--mono) }
+.field:hover { color:var(--primary) }
+.editor-card { position:relative }
+.editor-body { flex:1; min-height:0; position:relative; display:flex; overflow:hidden }
+.gutter { flex:none; width:26px; overflow:hidden; position:relative; z-index:1; background:transparent; color:#7384a0; font:var(--code-size)/var(--code-line) var(--mono); text-align:right; padding:6px 6px 0 0; white-space:pre }
+.code-area { flex:1; min-width:0; position:relative; overflow:hidden }
+.code-highlight,.code-input { position:absolute; inset:0; margin:0; border:0; border-radius:0; padding:6px 8px 24px 0; font:var(--code-size)/var(--code-line) var(--mono); letter-spacing:0; tab-size:2; white-space:pre; overflow-wrap:normal; text-align:left }
+.code-highlight { pointer-events:none; overflow:visible; color:#273247; min-width:100%; min-height:100%; width:max-content }
+.code-input { resize:none; width:100%; height:100%; background:transparent; color:transparent; -webkit-text-fill-color:transparent; caret-color:#142d49; overflow:auto; outline:0 !important }
+.code-input::selection { background:rgba(133,180,255,.43) }
+.active-line { position:absolute; height:var(--code-line); left:0; right:0; background:var(--active); pointer-events:none }
+.sql-key { color:#a000c8 } .sql-string { color:#ff4c10 } .sql-comment { color:#6f8491 } .sql-num { color:#167d65 } .sql-fn { color:#125baf }
+.editor-card.drop-over { outline:2px solid var(--primary); outline-offset:-2px }
+.dialog-footer { min-height:60px; flex:none; padding:12px 24px 10px 28px; display:flex; align-items:center; gap:12px }
+.prefix { display:flex; align-items:center; gap:4px; margin-right:auto; cursor:pointer; font-size:14px }
+.prefix input { appearance:none; width:18px; height:18px; border:1px solid #c4c4c4; border-radius:5px; margin:0; cursor:pointer }
+.prefix input:checked { background:var(--primary); border-color:var(--primary) }
+.prefix input:checked::after { content:'✓'; display:block; color:#fff; text-align:center; line-height:16px }
+.button { min-height:36px; border-radius:5px; border:1px solid #c4cada; padding:0 16px; background:var(--paper); color:var(--ink); font-size:14px; display:inline-flex; align-items:center; justify-content:center; gap:6px; white-space:nowrap }
+.button:hover { background:var(--hover) }
+.button.primary { background:var(--primary); border-color:var(--primary); color:#fff }
+.button.primary:hover { background:var(--primary-hover) }
+.button.check { background:var(--accent); border-color:var(--accent); color:#151515; padding:0 13px }
+.button.danger { background:var(--danger); border-color:var(--danger); color:#fff }
+/* Геометрия карточек и палитра — DatasetEnhancedCodeEditor; справка — HsHintButton. */
+:root { --right-width:316px; --hint-bg:#f1f1f4; --hint-border:#dbdfe9; }
+.dialog-title { display:flex; align-items:center; gap:12px; padding-bottom:16px; }
+.mockup-label { margin-left:auto; font-size:11px; color:#778397; letter-spacing:.1px; }
+.card-header { flex-shrink:0; }
+.function-header { justify-content:space-between; gap:8px; }
+.function-heading { display:flex; align-items:center; gap:9px; min-width:0; }
+.dialect-select { max-width:126px; font:11px var(--font); color:#526780; background:#f7f9fc; border:1px solid #e1e7ef; border-radius:4px; height:25px; padding:0 4px; cursor:pointer; }
+.dialect-select:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+.icon-button { display:inline-grid; place-items:center; width:28px; height:28px; padding:0; border:0; border-radius:4px; background:none; color:#78899f; flex:none; }
+.icon-button:hover { color:var(--primary-hover); background:#e8f0fa; }
+.icon-button svg { width:15px; height:15px; }
+.icon-button .info-icon { width:18px; height:18px; fill:currentColor; stroke:none; }
+.function-search-wrap { padding:12px 12px 9px; flex:none; }
+.function-search { display:flex; align-items:center; gap:8px; height:33px; border:1px solid #d4dce6; border-radius:6px; padding:0 9px; color:#8090a6; background:#fff; }
+.function-search:focus-within { border-color:var(--primary); box-shadow:0 0 0 2px #5294de18; }
+.function-search input { width:100%; min-width:0; height:100%; border:0; outline:none; background:none; font-size:12px; }
+.function-search input::placeholder { color:#7a889c; }
+.clear-search { width:19px; height:25px; }
+.search-summary { font-size:11px; color:#6a788b; margin:8px 1px 0; }
+.functions-scroll { flex:1; overflow-y:auto; min-height:0; padding:0 8px 8px; scrollbar-width:thin; scrollbar-color:var(--scroll) transparent; overscroll-behavior:contain; overflow-anchor:none; }
+.functions-scroll::-webkit-scrollbar,.tables::-webkit-scrollbar { width:6px; }
+.functions-scroll::-webkit-scrollbar-thumb,.tables::-webkit-scrollbar-thumb { background:var(--scroll); border-radius:4px; }
+.function-group + .function-group { margin-top:7px; padding-top:6px; border-top:1px solid #edf0f4; }
+.group-heading { display:flex; align-items:center; min-height:31px; }
+.group-toggle { display:flex; align-items:center; gap:7px; width:100%; min-height:31px; padding:5px 5px; border:0; border-radius:4px; background:none; text-align:left; font-size:12px; font-weight:600; color:var(--ink); }
+.group-toggle:hover { background:var(--hover); }
+.group-toggle .chev { width:12px; height:12px; color:#73849b; transition:transform .12s; }
+.group-toggle[aria-expanded=false] .chev { transform:rotate(-90deg); }
+.group-count { margin-left:auto; padding-left:4px; font-size:10.5px; font-weight:400; color:#77879b; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.group-content { padding:1px 0 3px; }
+.group-empty { margin:3px 11px 7px 24px; font-size:11px; line-height:16px; color:#7b8798; }
+.function-row { display:flex; align-items:center; position:relative; min-height:43px; margin:1px 1px; border-radius:5px; }
+.function-row:hover,.function-row:focus-within { background:var(--hover); }
+.insert-function { border:0; background:none; border-radius:5px; display:flex; align-items:center; gap:6px; flex:1; min-width:0; min-height:43px; padding:5px 4px 5px 22px; text-align:left; cursor:pointer; }
+.insert-function:focus-visible { outline-offset:-2px; }
+.function-copy { min-width:0; flex:1; display:block; }
+.function-name { display:block; font:12.5px/18px var(--mono); color:#263c56; overflow-wrap:anywhere; }
+.function-name.human { font:12px/18px var(--font); }
+.function-description { display:block; margin-top:1px; font:11px/15px var(--font); color:#748196; overflow-wrap:anywhere; }
+.function-row .row-info { margin:0 3px 0 0; color:#8b98aa; width:26px; }
+.function-row:hover .row-info,.row-info:focus-visible,.row-info[aria-expanded=true] { color:#5086bd; }
+.insert-arrow { width:12px; height:12px; color:var(--primary); opacity:0; flex:none; }
+.function-row:hover .insert-arrow,.insert-function:focus-visible .insert-arrow { opacity:1; }
+.frequent-group .group-heading { color:#426b96; }
+.panel-footnote { flex:none; border-top:1px solid #e9edf3; padding:8px 12px; color:#7b889b; font-size:10.5px; line-height:15px; display:flex; align-items:center; justify-content:center; gap:5px; white-space:nowrap; }
+.panel-footnote .info-icon { width:13px; height:13px; fill:currentColor; stroke:none; }
+.panel-footnote .dot { margin:0 2px; color:#a8b3c1; }
+.search-empty { padding:35px 18px; text-align:center; color:#7d899b; font-size:12px; line-height:19px; }
+.search-empty svg { display:block; width:25px; height:25px; margin:0 auto 12px; color:#a7b5c8; }
+.search-empty strong { display:block; margin-bottom:4px; font-weight:500; color:#526780; }
+.empty-reset { border:0; background:none; color:#467db6; text-decoration:underline; font-size:12px; padding:8px; margin-top:6px; }
+.storage-warning { margin:4px 13px 9px; font-size:11px; color:#8c651d; line-height:16px; }
+mark { background:#e1edfc; color:inherit; border-radius:2px; padding:0; }
+.collapsed-reopen { display:none; place-items:center; width:100%; height:38px; padding:0; border:0; background:none; color:var(--ink); }
+.collapsed-reopen:hover { background:var(--hover); color:var(--primary-hover); }
+.collapsed-reopen svg { width:16px; height:16px; }
+.functions-card.collapsed>:not(.card-header),.functions-card.collapsed .function-heading,.functions-card.collapsed .dialect-select { display:none; }
+.source-card.collapsed>:not(.card-header),.source-card.collapsed .card-header>svg,.source-card.collapsed .card-header>span { display:none; }
+.card.collapsed .card-header { padding:0; justify-content:center; }
+.card.collapsed .collapsed-reopen { display:grid; }
+.split::before { content:''; position:absolute; top:0; bottom:0; left:8px; width:5px; border-radius:4px; }
+.split.resizing::before { background:#5294de40; }
+.resize-handle { position:absolute; top:0; bottom:0; left:5px; width:11px; border:0; padding:0; background:transparent; cursor:col-resize; touch-action:none; }
+.resize-handle:focus-visible { outline-offset:-3px; background:#5294de18; }
+.split .edge { position:relative; z-index:1; }
+.editor-status { display:flex; align-items:center; gap:8px; flex:none; height:28px; padding:0 12px; border-top:1px solid #edf0f4; color:#8390a2; background:#fcfdff; font:10.5px var(--font); }
+.editor-status .position { margin-left:auto; white-space:nowrap; }
+.snippet-status { color:#4d7197; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.sql-variable { color:#a87513; background:#fff7e6; border-radius:2px; }
+.sql-placeholder { color:#3d78af; background:#eaf2fc; border-radius:2px; }
+.sql-identifier { color:#275d5c; }
+.hint-popover { position:fixed; z-index:50; width:398px; max-width:calc(100vw - 24px); max-height:calc(100dvh - 24px); display:flex; flex-direction:column; border:1px solid var(--hint-border); border-radius:5px; background:var(--hint-bg); color:#394b61; box-shadow:0 4px 7px #00000026; }
+.hint-head { flex:none; display:flex; align-items:center; padding:12px 13px 7px 16px; gap:10px; }
+.hint-head h2 { min-width:0; margin:0; font:600 14px/20px var(--mono); color:var(--ink); }
+.hint-head h2.human { font:600 14px/20px var(--font); }
+.hint-head .icon-button { margin-left:auto; }
+.hint-body { overflow:auto; padding:0 16px 13px; }
+.hint-description { font-size:12px; line-height:18px; margin:0 0 12px; color:#6b798d; }
+.variant-field { display:flex; align-items:center; gap:10px; margin-bottom:10px; font-size:12px; color:#596e85; }
+.variant-field select { min-width:0; width:100%; height:31px; border:1px solid #cfd7e2; border-radius:4px; background:#fff; padding:0 8px; font-size:12px; color:#344e6b; }
+.variant-field select:focus-visible { outline:2px solid var(--primary); outline-offset:1px; }
+.hint-placement { margin:0 0 7px; color:#7b8797; font-size:11px; line-height:16px; }
+.hint-code { margin:0; padding:11px 12px; background:#fff; border:1px solid #dfe4ed; border-radius:4px; color:#30465e; overflow:auto; white-space:pre; tab-size:4; font:12px/19px var(--mono); scrollbar-width:thin; }
+.preview-slot { color:#3779b3; background:#eaf2fc; border-radius:2px; padding:1px 0; }
+.hint-note { margin:10px 0 0; font:12px/18px var(--font); color:#5d6f85; }
+.hint-bottom { flex:none; display:flex; align-items:center; gap:12px; padding:11px 16px 13px; border-top:1px solid #dee3eb; }
+.hint-bottom small { font-size:10.5px; line-height:16px; color:#7b8798; flex:1; }
+.hint-bottom .button { min-height:32px; font-size:12px; padding:0 12px; }
+.hint-bottom svg { width:14px; height:14px; }
+.toast { position:fixed; bottom:78px; left:50%; transform:translateX(-50%) translateY(8px); z-index:60; width:max-content; max-width:min(550px,90vw); padding:10px 15px; border:1px solid #d5dfeb; border-radius:5px; background:#fff; color:#425b76; box-shadow:0 4px 20px #182e4f20; font-size:12px; opacity:0; pointer-events:none; transition:.15s; }
+.toast.visible { opacity:1; transform:translateX(-50%) translateY(0); }
+@media(max-width:1150px) { :root { --left-width:210px; --right-width:296px; } .prefix { font-size:12px; } }
+@media(max-width:1000px) { .source-card,.left-split { display:none; } .workspace { grid-template-columns:minmax(220px,1fr) 21px var(--right-width); } }
+@media(max-width:720px) { body { padding:0; } .dialog-title { padding:14px 14px 13px; } .workspace { padding:0 12px; grid-template-columns:minmax(170px,1fr) 16px var(--right-width); } .dialog-footer { padding:12px; gap:7px; flex-wrap:wrap; } .prefix { flex-basis:100%; } .dialog-footer .button { font-size:12px; padding:0 10px; min-height:33px; } .dialog-footer .check { margin-left:auto; } .mockup-label { display:none; } }
+@media(max-width:540px) { body { height:auto; min-height:100%; } .editor-dialog { height:auto; min-height:100dvh; overflow:visible; } .workspace { display:flex; flex-direction:column; flex:none; gap:12px; } .workspace>.split { display:none; } .editor-card { flex:none; height:260px; } .functions-card { flex:none; height:580px; width:100%; } .functions-card.collapsed { height:40px; } .dialog-footer { min-height:98px; } .hint-popover { max-height:calc(100dvh - 16px); } .toast { bottom:20px; } }
+@media(prefers-reduced-motion:reduce) { * { transition:none !important; } }
+
+</style>
+</head>
+<body>
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+  <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3" fill="none" stroke="currentColor" stroke-width="1.6" />
+  <path d="M3 5v14a9 3 0 0 0 18 0V5" fill="none" stroke="currentColor" stroke-width="1.6" />
+  <path d="M3 12a9 3 0 0 0 18 0" fill="none" stroke="currentColor" stroke-width="1.6" /></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><path d="m18 16 4-4-4-4M6 8l-4 4 4 4M14.5 4l-5 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></symbol>
+  <symbol id="i-fn" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="1.6" />
+  <path d="M9 17c2 0 2.8-1 2.8-2.8V10c0-2 1-3.3 3.2-3M9 11.2h5.7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+  <symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="1.5"/><path d="M3 9h18M9 3v18"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="m15 4 5 5M4 15 15 4a2 2 0 0 1 5 5L9 20l-6 1z"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6m4-6v6"/></symbol>
+  <symbol id="i-insert" viewBox="0 0 24 24"><path d="M18 5v8a3 3 0 0 1-3 3H5m4-4-4 4 4 4"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2m0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></symbol>
+</defs></svg>
+<main class="editor-dialog" aria-labelledby="page-title">
+  <h1 class="dialog-title" id="page-title">Расширенный редактор<span class="mockup-label">Интерактивный макет</span></h1>
+  <div class="workspace" id="workspace">
+    <aside class="card source-card" id="source-card" aria-label="Таблицы источника данных">
+      <header class="card-header"><svg class="database" aria-hidden="true"><use href="#i-db"/></svg><span>dwh_demo_portal</span><button class="collapsed-reopen" type="button" id="restore-left" aria-label="Развернуть панель таблиц" title="Развернуть таблицы"><svg class="database" aria-hidden="true"><use href="#i-db"/></svg></button></header>
+      <label class="source-search"><svg aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="table-search" placeholder="Поиск таблиц…" aria-label="Поиск таблиц"></label>
+      <div class="tables" id="tables"></div>
+    </aside>
+    <div class="split left-split"><div class="resize-handle" data-resize="left" role="separator" aria-label="Ширина панели таблиц" aria-orientation="vertical" tabindex="0" aria-valuemin="168" aria-valuemax="360" aria-valuenow="244"></div><button class="edge" id="toggle-left" aria-label="Свернуть таблицы" aria-expanded="true"><svg aria-hidden="true"><use href="#i-left"/></svg></button></div>
+    <section class="card editor-card" id="editor-card" aria-labelledby="sql-heading">
+      <header class="card-header"><svg aria-hidden="true"><use href="#i-code"/></svg><span id="sql-heading">SQL-запрос</span></header>
+      <div class="editor-body">
+        <div class="active-line" id="active-line"></div>
+        <div class="gutter" aria-hidden="true"><div id="gutter-lines">1</div></div>
+        <div class="code-area">
+          <pre class="code-highlight" id="code-highlight" aria-hidden="true"></pre>
+          <textarea class="code-input" id="sql-input" wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="SQL-запрос"></textarea>
+        </div>
+      </div>
+    <div class="editor-status"><span class="snippet-status" id="snippet-status" hidden></span><span class="position" id="editor-position">Стр. 1, стлб. 1</span></div>
+    </section>
+    <div class="split"><div class="resize-handle" data-resize="right" role="separator" aria-label="Ширина панели функций" aria-orientation="vertical" tabindex="0" aria-valuemin="268" aria-valuemax="360" aria-valuenow="316"></div><button class="edge" id="toggle-right" aria-label="Свернуть функции" aria-expanded="true"><svg aria-hidden="true"><use href="#i-right"/></svg></button></div>
+    <aside class="card functions-card" id="functions-card" aria-label="Функции">
+      <header class="card-header function-header"><div class="function-heading"><svg aria-hidden="true"><use href="#i-fn"/></svg><span>Функции</span></div><select class="dialect-select" id="dialect" aria-label="Диалект SQL для демонстрации" title="В макете можно сменить диалект. В портале определяется источником."><option value="pg">PostgreSQL</option><option value="ch">ClickHouse</option><option value="my">MySQL 8+</option></select><button class="collapsed-reopen" type="button" id="restore-right" aria-label="Развернуть панель функций" title="Развернуть функции"><svg aria-hidden="true"><use href="#i-fn"/></svg></button></header>
+      <div class="function-search-wrap"><label class="function-search"><svg aria-hidden="true"><use href="#i-search"/></svg><input id="function-search" type="text" placeholder="Название или описание…" aria-label="Поиск по названию, описанию или синтаксису" autocomplete="off"><button class="icon-button clear-search" id="clear-search" type="button" aria-label="Очистить поиск" hidden><svg aria-hidden="true"><use href="#i-x"/></svg></button></label><div class="search-summary" id="search-summary" role="status" hidden></div></div>
+      <div class="functions-scroll" id="functions-scroll"><div id="function-groups"></div><div class="search-empty" id="search-empty" hidden><svg aria-hidden="true"><use href="#i-search"/></svg><strong>Ничего не найдено</strong>Попробуйте название на русском<br>или ключевое слово SQL.<br><button type="button" class="empty-reset" id="empty-reset">Сбросить поиск</button></div><p class="storage-warning" id="storage-warning" hidden>Хранилище браузера недоступно. Частота вставок сохранится только до закрытия страницы.</p></div><div class="panel-footnote">Клик / Enter — вставить<span class="dot">·</span><svg class="info-icon" aria-hidden="true"><use href="#i-info"/></svg> — варианты</div>
+    </aside>
+  </div>
+  <footer class="dialog-footer">
+    <label class="prefix"><input type="checkbox" id="prefix-table">Добавлять имя таблицы при вставке поля</label>
+    <button class="button check" id="check-sql">Проверить запрос</button><button class="button" id="cancel-sql">Отмена</button><button class="button primary" id="accept-sql">Принять</button>
+  </footer>
+</main>
+<section id="preview-popover" class="hint-popover" role="dialog" aria-modal="false" aria-labelledby="preview-title" hidden>
+  <header class="hint-head"><h2 id="preview-title"></h2><button class="icon-button" id="preview-close" type="button" aria-label="Закрыть справку"><svg aria-hidden="true"><use href="#i-x"/></svg></button></header>
+  <div class="hint-body">
+    <p class="hint-description" id="preview-description"></p>
+    <label class="variant-field" id="variant-field"><span>Вариант</span><select id="preview-variant" aria-label="Вариант SQL-конструкции"></select></label>
+    <p class="hint-placement" id="preview-placement"></p>
+    <pre class="hint-code" id="preview-code"></pre>
+    <p class="hint-note" id="preview-note"></p>
+  </div>
+  <footer class="hint-bottom"><small id="preview-hint"></small><button type="button" class="button primary" id="preview-insert"><svg aria-hidden="true"><use href="#i-insert"/></svg>Вставить</button></footer>
+</section>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="sr" id="live-status" role="status" aria-live="polite"></div>
+<script>
+(() => {
+'use strict';
+/* Встроенный справочник. Пользовательских шаблонов и редактирования каталога нет. */
+const groups = [
+  ['frequent', 'Часто используемые'],
+  ['sql', 'Конструкции SQL'],
+  ['windows', 'Оконные функции'],
+  ['variables', 'Переменные портала'],
+  ['values', 'Обработка значений'],
+  ['strings', 'Строки и даты'],
+  ['aggregate', 'Агрегации']
+];
+const catalog = [];
+const variant = (id, label, code, note = '', extra = {}) => ({id, label, code, note, ...extra});
+const add = (group, id, title, description, variants, extra = {}) => catalog.push({group, id, title, description, variants, ...extra});
+const wrap = {wrap: true};
+const sqlWindow = 'OVER (\n    PARTITION BY {{поле_группы}}\n    ORDER BY {{поле_порядка}}\n)';
+const fullWindow = 'OVER (\n    PARTITION BY {{поле_группы}}\n    ORDER BY {{поле_порядка}}\n    ROWS BETWEEN UNBOUNDED PRECEDING\n        AND UNBOUNDED FOLLOWING\n)';
+const windowHelp = 'PARTITION BY делит строки на группы, ORDER BY задаёт порядок внутри каждой группы. Для общего окна удалите PARTITION BY.';
+add('sql', 'case', 'CASE … END', 'Значение по условию', [
+  variant('condition', 'По условию', 'CASE\n    WHEN {{условие}} THEN {{результат}}\n    ELSE {{значение_иначе}}\nEND', 'Возвращает результат первой выполненной ветви WHEN. ELSE задаёт значение, если ни одно условие не выполнено. Результаты ветвей должны иметь совместимые типы.', wrap),
+  variant('value', 'По значению поля', 'CASE {{поле}}\n    WHEN {{значение}} THEN {{результат}}\n    ELSE {{значение_иначе}}\nEND', 'Сравнивает поле со значением каждой ветви WHEN. При необходимости добавьте ещё ветви перед ELSE.', wrap)
+], {keywords:'если иначе ветвление case when then else условный', placement:'В SELECT или другом выражении'});
+
+add('sql', 'join', 'JOIN', 'Соединение таблиц', d => [
+  ...[
+    ['left', 'LEFT JOIN', 'Все строки слева и совпадения справа.'],
+    ['inner', 'INNER JOIN', 'Только строки с совпадениями в обеих таблицах.'],
+    ['right', 'RIGHT JOIN', 'Все строки справа и совпадения слева.'],
+    ...(d === 'my' ? [] : [['full', 'FULL OUTER JOIN', 'Все строки обеих таблиц, включая строки без совпадений.']])
+  ].map(([id, name, note]) => variant(id, name, name+' {{таблица_справа}} AS {{псевдоним}}\n    ON {{ключ_слева}} = {{ключ_справа}}', note+' Добавьте после FROM или другого JOIN. Несколько совпадений по ключу увеличат число строк.'+(d === 'ch' && id !== 'inner' ? ' В ClickHouse заполнение полей без совпадений зависит от join_use_nulls.' : ''), {insertionName:name})),
+  variant('cross', 'CROSS JOIN', 'CROSS JOIN {{таблица_справа}} AS {{псевдоним}}', 'Все комбинации строк двух таблиц. Условие ON не используется; число строк может сильно вырасти.', {insertionName:'CROSS JOIN'})
+], {keywords:'связать таблицы соединить соединение', placement:'После FROM, до WHERE', separator:'line'});
+
+add('sql', 'union', 'UNION', 'Объединение результатов запросов', d => [
+  variant('all', 'С повторами · ALL', 'UNION ALL\nSELECT {{поля}}\nFROM {{таблица}}', 'Добавляет строки второй выборки, сохраняя повторы. Число столбцов, их порядок и типы должны быть совместимы.', {insertionName:'UNION ALL'}),
+  variant('distinct', 'Без повторов · DISTINCT', (d==='ch'?'UNION DISTINCT':'UNION')+'\nSELECT {{поля}}\nFROM {{таблица}}', 'Удаляет повторяющиеся строки из общего результата. Удаление повторов может требовать дополнительных ресурсов.', {insertionName:d==='ch'?'UNION DISTINCT':'UNION'})
+], {keywords:'union all distinct объединить выборки дубликаты', placement:'Между двумя SELECT, до итогового ORDER BY', separator:'line'});
+
+add('sql', 'with', 'WITH … AS', 'Именованный подзапрос', [
+  variant('cte', 'Именованная выборка', 'WITH {{имя_выборки}} AS (\n    SELECT {{поля}}\n    FROM {{таблица}}\n)\nSELECT *\nFROM {{имя_выборки}}', 'Разбивает сложный запрос на понятные части. Оба вхождения имени выборки нужно заменить одинаково. Для ещё одной выборки добавьте запятую перед следующим именем.')
+], {keywords:'cte подзапрос with временная выборка', placement:'В начале самостоятельного запроса', separator:'line'});
+
+add('sql', 'exists', 'EXISTS', 'Проверка наличия строк', [
+  variant('exists', 'Строки есть', 'EXISTS (\n    SELECT 1\n    FROM {{таблица}}\n    WHERE {{условие}}\n)', 'Истина, если подзапрос возвращает хотя бы одну строку. При проверке связанных записей укажите связь с внешней таблицей в WHERE.'),
+  variant('not', 'Строк нет · NOT EXISTS', 'NOT EXISTS (\n    SELECT 1\n    FROM {{таблица}}\n    WHERE {{условие}}\n)', 'Истина, если подзапрос не вернул ни одной строки. Удобно для поиска записей без соответствий.')
+], {keywords:'not exists наличие отсутствие существует подзапрос', placement:'В условии WHERE или CASE'});
+
+add('sql', 'distinct', 'SELECT DISTINCT', 'Уникальные строки выборки', [
+  variant('distinct', 'Без повторов', 'SELECT DISTINCT {{поля}}\nFROM {{таблица}}', 'Удаляет повторы по всей выбранной комбинации полей. DISTINCT — ключевое слово, круглые скобки вокруг полей ему не нужны.')
+], {keywords:'distinct уникальные дубликаты удалить повторы', placement:'В начале самостоятельного запроса', separator:'line'});
+
+add('windows', 'row-number', 'ROW_NUMBER()', 'Порядковый номер строки', d => [
+  variant('row', 'Нумерация', (d==='ch'?'row_number':'ROW_NUMBER')+'() '+sqlWindow, windowHelp+' Для стабильной нумерации добавьте уникальный ключ в ORDER BY.')
+], {keywords:'row_number нумерация over partition by окно дедупликация', placement:'В списке SELECT'});
+add('windows', 'rank', 'RANK()', 'Место строки в рейтинге', d => [
+  variant('rank', 'С пропусками · RANK', (d==='ch'?'rank':'RANK')+'() '+sqlWindow, 'Одинаковые значения получают одинаковое место: 1, 1, 3. '+windowHelp),
+  variant('dense', 'Без пропусков · DENSE_RANK', (d==='ch'?'dense_rank':'DENSE_RANK')+'() '+sqlWindow, 'Одинаковые значения получают одинаковое место: 1, 1, 2. '+windowHelp)
+], {keywords:'dense_rank ранг ранжирование рейтинг over partition by окно', placement:'В списке SELECT'});
+for (const [id, name, desc, ch] of [
+  ['lag', 'LAG()', 'Значение из предыдущей строки', 'lagInFrame'],
+  ['lead', 'LEAD()', 'Значение из следующей строки', 'leadInFrame']
+]) add('windows', id, name, desc, d => [
+  variant(id, 'Смещение на одну строку', (d==='ch'?ch:name.slice(0,-2))+'({{поле}}, 1) '+(d==='ch'?fullWindow:sqlWindow), windowHelp+(d==='ch'?' Используется '+ch+' с рамкой на всю группу. За границей группы возвращается значение по умолчанию для типа; при необходимости задайте третий аргумент.':' За границей группы возвращает NULL; другое значение можно задать третьим аргументом.'), wrap)
+], {keywords:name+' '+ch+' смещение предыдущий следующий окно over partition by', placement:'В списке SELECT'});
+for (const [id, name, desc] of [
+  ['first', 'FIRST_VALUE()', 'Первое значение в группе'],
+  ['last', 'LAST_VALUE()', 'Последнее значение в группе']
+]) add('windows', id, name, desc, d => [
+  variant(id, 'По всей группе', (d==='ch'?name.slice(0,-2).toLowerCase():name.slice(0,-2))+'({{поле}}) '+fullWindow, 'Рамка явно охватывает всю группу. Это особенно важно для LAST_VALUE: рамка по умолчанию может заканчиваться текущей строкой. '+windowHelp, wrap)
+], {keywords:name+' первое последнее значение окно рамка over partition by', placement:'В списке SELECT'});
+add('windows', 'window-sum', 'SUM() OVER', 'Сумма без сворачивания строк', d => [
+  variant('running', 'Нарастающий итог', (d==='ch'?'sum':'SUM')+'({{поле}}) OVER (\n    PARTITION BY {{поле_группы}}\n    ORDER BY {{поле_порядка}}\n    ROWS BETWEEN UNBOUNDED PRECEDING\n        AND CURRENT ROW\n)', 'Суммирует от начала группы до текущей строки. Исходные строки сохраняются. Для стабильного результата задайте однозначный порядок строк.', wrap),
+  variant('total', 'Итог по всей группе', (d==='ch'?'sum':'SUM')+'({{поле}}) OVER (\n    PARTITION BY {{поле_группы}}\n)', 'Повторяет сумму группы в каждой её строке. ORDER BY не нужен; итог рассчитан по всей группе.', wrap)
+], {keywords:'sum over накопительный нарастающий итог сумма окно', placement:'В списке SELECT'});
+
+add('variables', 'system-variable', 'Системная переменная', 'Пользователь и его подразделение', [
+  variant('id', 'Идентификатор пользователя', '!user.ID!', 'Системный идентификатор текущего пользователя. Например: автор_id = !user.ID!. Регистр имени сохраняйте.'),
+  variant('login', 'Логин пользователя', '!user.Login!', 'Системный логин текущего пользователя. Например: логин = !user.Login!.'),
+  variant('department', 'Подразделение пользователя', '!user.Department!', 'Подразделение из учётной записи. Например: подразделение = !user.Department!.'),
+  variant('organization', 'Организация пользователя', '!user.Organization!', 'Организация из учётной записи. Например: организация = !user.Organization!.')
+], {human:true, keywords:'user id login department organization системные переменные пользователь подразделение организация логин', placement:'В выражении или условии; без внешних кавычек'});
+add('variables', 'user-variable', 'Переменная пользователя', 'Значение или список из настроек', [
+  variant('value', 'Одно значение', '!user.{{имя_переменной}}!', 'Укажите имя существующей переменной после user. Для сравнения через = используйте переменную с одним значением.'),
+  variant('list', 'Список значений · IN', '{{поле}} IN !user.{{имя_переменной}}!', 'Форма !user.…! уже подставляет список в круглых скобках. Дополнительные скобки после IN не нужны.'),
+  variant('query', 'Подзапрос · $user.…$', '{{поле}} IN $user.{{имя_переменной}}$', 'Форма $user.…$ подставляет подзапрос в круглых скобках. Используйте имя существующей переменной пользователя.')
+], {human:true, keywords:'user переменная пользователя список значения подзапрос', placement:'В выражении или условии; без внешних кавычек'});
+add('variables', 'query-variable', 'Переменная запроса', 'Переданное значение или список', [
+  variant('value', 'Одно значение', '!env.{{имя_переменной}}!', 'Используйте имя переданной переменной в нижнем регистре. Для сравнения через = требуется одно значение.'),
+  variant('list', 'Список значений · IN', '{{поле}} IN (!env.{{имя_переменной}}!)', 'Форма !env.…! подставляет значения через запятую, без внешних скобок. Поэтому в IN скобки нужно указать в запросе.')
+], {human:true, keywords:'env переменная запроса отчета отчёта параметр список', placement:'В выражении или условии; без внешних кавычек'});
+add('variables', 'optional-filter', 'Необязательный фильтр', 'Условие только при наличии значения', [
+  variant('optional', 'Фильтр со значением по умолчанию', '{ {{поле}} IN (!env.{{имя_переменной}}!); 1 = 1 }', 'Если значение переменной передано, портал подставит условие слева от «;». Иначе — 1 = 1. Это проверка наличия значения переменной, а не истинности SQL-условия.')
+], {human:true, keywords:'env фильтр необязательный условный блок переменная отсутствие значение', placement:'После WHERE или AND'});
+
+add('values', 'coalesce', 'COALESCE()', 'Замена пустого значения NULL', d => [
+  variant('coalesce', 'Первое непустое значение', (d==='ch'?'coalesce':'COALESCE')+'({{поле}}, {{значение_по_умолчанию}})', 'Возвращает первое значение, отличное от NULL. Пустая строка и ноль сами по себе не считаются NULL.', wrap)
+], {keywords:'null пусто пропуск значение по умолчанию'});
+add('values', 'nullif', 'NULLIF()', 'NULL при совпадении значений', d => [
+  variant('nullif', 'Сравнение двух значений', (d==='ch'?'nullIf':'NULLIF')+'({{поле}}, {{значение}})', 'Если значения равны, возвращает NULL; иначе — первое значение. Например, NULLIF(знаменатель, 0) помогает избежать деления на ноль.', wrap)
+], {keywords:'null ноль деление ошибка сравнение'});
+add('values', 'cast', 'CAST()', 'Преобразование типа значения', d => {
+  const types=d==='my'?['CHAR','DECIMAL(18, 2)','DATE']:d==='ch'?['String','Decimal(18, 2)','Date']:['TEXT','NUMERIC(18, 2)','DATE'];
+  return types.map((type,i)=>variant(['text','number','date'][i], ['В строку','В число','В дату'][i], 'CAST({{поле}} AS '+type+')', 'Тип назначения выбран для текущей СУБД. Исходное значение должно допускать такое преобразование.', wrap));
+}, {keywords:'cast преобразовать тип строка число дата str convert'});
+add('values', 'round', 'ROUND()', 'Округление числа', d => [
+  variant('round', 'До двух знаков', (d==='ch'?'round':'ROUND')+'('+(d==='pg'?'CAST({{число}} AS NUMERIC)':'{{число}}')+', 2)', 'Число 2 задаёт количество знаков после запятой. При необходимости измените точность.', wrap)
+], {keywords:'round округление точность знаки число'});
+
+add('strings', 'concat', 'CONCAT()', 'Объединение строк', d => [
+  variant('concat', 'Две строки с разделителем', (d==='ch'?'concat':'CONCAT')+"({{строка_1}}, ' ', {{строка_2}})", 'Соединяет строки через пробел. Обработка NULL различается между СУБД; при необходимости предварительно замените NULL с помощью COALESCE.', wrap)
+], {keywords:'concat склеить соединить строки текст'});
+add('strings', 'trim', 'TRIM()', 'Удаление пробелов по краям', d => [
+  variant('trim', 'С обеих сторон', (d==='ch'?'trimBoth':'TRIM')+'({{строка}})', 'Убирает пробелы в начале и конце строки; пробелы внутри строки сохраняются.', wrap)
+], {keywords:'trimBoth очистка пробелы строка текст'});
+add('strings', 'case-text', 'LOWER() / UPPER()', 'Изменение регистра текста', d => [
+  variant('lower', 'Строчные буквы', (d==='ch'?'lowerUTF8':'LOWER')+'({{строка}})', 'Приводит буквы к нижнему регистру. Для ClickHouse используется вариант UTF-8, подходящий для кириллицы.', wrap),
+  variant('upper', 'Прописные буквы', (d==='ch'?'upperUTF8':'UPPER')+'({{строка}})', 'Приводит буквы к верхнему регистру. Для ClickHouse используется вариант UTF-8, подходящий для кириллицы.', wrap)
+], {keywords:'lower upper lowerUTF8 upperUTF8 строчные прописные регистр кириллица'});
+add('strings', 'substring', 'SUBSTRING()', 'Часть строки', d => [
+  variant('substring', 'Первые три символа', (d==='ch'?'substringUTF8':'SUBSTRING')+'({{строка}}, 1, 3)', 'Аргументы после строки — начальная позиция и длина. Отсчёт позиции начинается с 1. Для ClickHouse используется вариант UTF-8.', wrap)
+], {keywords:'substring подстрока символы извлечь текст'});
+add('strings', 'date-start', 'Начало периода', 'Дата начала месяца, года или дня', d => [
+  ...[['month','Месяц'],['year','Год'],['day','День']].map(([unit,label])=> {
+    const code=d==='pg'?"DATE_TRUNC('"+unit+"', {{дата}})":d==='ch'?({month:'toStartOfMonth',year:'toStartOfYear',day:'toDate'}[unit])+'({{дата}})':unit==='day'?'CAST({{дата}} AS DATE)':"CAST(DATE_FORMAT({{дата}}, '"+(unit==='month'?'%Y-%m-01':'%Y-01-01')+"') AS DATE)";
+    return variant(unit,label,code,'Приводит дату к началу выбранного периода. Тип результата и учёт часового пояса зависят от СУБД и исходного типа даты.',wrap);
+  })
+], {human:true, keywords:'date_trunc date_format toStartOfMonth toStartOfYear месяц год день дата время период'});
+
+add('aggregate', 'count', 'COUNT()', 'Количество строк или значений', d => {
+  const fn=d==='ch'?'count':'COUNT';
+  return [
+    variant('rows', 'Все строки', fn+'(*)', 'Считает все строки, включая строки с NULL.'),
+    variant('values', 'Непустые значения', fn+'({{поле}})', 'Считает строки, в которых выбранное поле не равно NULL.', wrap),
+    variant('unique', 'Уникальные значения', fn+'(DISTINCT {{поле}})', 'Считает различные непустые значения поля. DISTINCT здесь — модификатор COUNT, а не отдельная функция.', wrap)
+  ];
+}, {keywords:'count distinct количество уникальные все строки значения', placement:'В SELECT; для групп добавьте GROUP BY'});
+for(const [id, name, desc] of [['sum','SUM','Сумма значений'],['avg','AVG','Среднее значение'],['min','MIN','Минимальное значение'],['max','MAX','Максимальное значение']]) {
+  add('aggregate', id, name+'()', desc, d => [variant(id, desc, (d==='ch'?name.toLowerCase():name)+'({{поле}})', 'Вычисляет результат по всей выборке или по группам GROUP BY. Для сохранения отдельных строк используйте оконную функцию.', wrap)], {keywords:name+' агрегация группировка', placement:'В SELECT; для групп добавьте GROUP BY'});
+}
+
+const $ = id => document.getElementById(id);
+const escapeHtml = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const icon = (name, cls='') => `<svg class="${name==='info'?'info-icon ':''}${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+const normalize = value => String(value).toLocaleLowerCase('ru').replace(/ё/g,'е');
+const sql = $('sql-input');
+const originalSql = 'SELECT\n    sale.order_id,\n    sale.order_date,\n    sale.customer_id,\n    sale.amount\nFROM demo.sales AS sale\n\n';
+sql.value = originalSql;
+let acceptedSql = originalSql;
+let savedRange = {start:sql.value.length,end:sql.value.length};
+let dialect = 'pg';
+let preview = null, snippet = null, beforeEdit = null, inserting = false;
+let dragged = null, toastTimer;
+const closedGroups = new Set(['windows','variables','values','strings','aggregate']);
+const searchClosed = new Set();
+const preferences = Object.create(null);
+const demoUser = new URLSearchParams(location.search).get('demoUser') || 'demo-user';
+const storageKey = 'modus-bi:sql-functions3:usage:v1:' + demoUser;
+let usage = Object.create(null), persistentStorage = true;
+try {
+  const raw = localStorage.getItem(storageKey);
+  let data = {};
+  try { data = JSON.parse(raw || '{}'); } catch (_) { /* Повреждённый JSON не ломает панель. */ }
+  if(data && typeof data === 'object' && !Array.isArray(data)) {
+    for(const item of catalog) {
+      const value = data[item.id];
+      if(value && Number.isSafeInteger(value.count) && value.count>0 && Number.isFinite(value.last)) usage[item.id]={count:Math.min(value.count,1000000000),last:value.last};
+    }
+  }
+} catch (_) { persistentStorage=false; }
+
+const itemById = id => catalog.find(item=>item.id===id);
+const variantsOf = item => (typeof item.variants==='function'?item.variants(dialect):item.variants).filter(v=>!v.only||v.only.includes(dialect));
+function chosenVariant(item) {
+  const variants = variantsOf(item), id = preferences[dialect+':'+item.id];
+  return variants.find(v=>v.id===id) || variants[0];
+}
+function frequent() {
+  return catalog.filter(item=>variantsOf(item).length && usage[item.id]?.count>0)
+    .sort((a,b)=>usage[b.id].count-usage[a.id].count || usage[b.id].last-usage[a.id].last || a.title.localeCompare(b.title,'ru')).slice(0,10);
+}
+function recordUse(id) {
+  usage[id]={count:Math.min((usage[id]?.count||0)+1,1000000000),last:Date.now()};
+  try {localStorage.setItem(storageKey,JSON.stringify(usage));persistentStorage=true;} catch(_){persistentStorage=false;}
+}
+function announce(message) { $('live-status').textContent=message; }
+function toast(message) {
+  clearTimeout(toastTimer); $('toast').textContent=message; $('toast').classList.add('visible');
+  toastTimer=setTimeout(()=>$('toast').classList.remove('visible'),3800);
+}
+function marked(text, query) {
+  if(!query) return escapeHtml(text);
+  const index=normalize(text).indexOf(normalize(query));
+  return index<0?escapeHtml(text):escapeHtml(text.slice(0,index))+'<mark>'+escapeHtml(text.slice(index,index+query.length))+'</mark>'+escapeHtml(text.slice(index+query.length));
+}
+function rowHtml(item, query, group) {
+  const v=chosenVariant(item);
+  return `<div class="function-row" data-row="${item.id}">
+    <button class="insert-function" type="button" draggable="true" data-insert="${item.id}" title="${escapeHtml('Вставить: '+(v.insertionName||item.title)+' · '+v.label)}" aria-label="${escapeHtml('Вставить '+item.title+'. '+v.label)}">
+      <span class="function-copy"><span class="function-name${item.human?' human':''}">${marked(item.title,query)}</span><span class="function-description">${marked(item.description,query)}</span></span>${icon('insert','insert-arrow')}
+    </button>
+    <button class="icon-button row-info" type="button" data-info="${item.id}" data-origin="${group}" aria-haspopup="dialog" aria-controls="preview-popover" aria-expanded="false" aria-label="${escapeHtml('Синтаксис и варианты: '+item.title)}" title="Синтаксис и варианты">${icon('info')}</button>
+  </div>`;
+}
+function renderFunctions() {
+  const query=$('function-search').value.trim();
+  const tokens=normalize(query).split(/\s+/).filter(Boolean);
+  const items=catalog.filter(item=>variantsOf(item).length);
+  const matches=item=> {
+    const group=groups.find(g=>g[0]===item.group)[1];
+    const index=normalize([item.title,item.description,item.keywords||'',group,...variantsOf(item).flatMap(v=>[v.label,v.code])].join(' '));
+    return tokens.every(token=>index.includes(token));
+  };
+  const top=frequent();
+  let count=0;
+  $('function-groups').innerHTML=groups.map(([id,title])=> {
+    if(query && id==='frequent') return '';
+    const list=id==='frequent'?top:items.filter(item=>item.group===id && matches(item));
+    if(query && !list.length) return '';
+    if(id!=='frequent') count+=list.length;
+    const open=!(query?searchClosed:closedGroups).has(id);
+    const empty=id==='frequent' && !list.length?'<p class="group-empty">Здесь появятся функции и конструкции,<br>которые вы вставляете чаще всего.</p>':'';
+    return `<section class="function-group${id==='frequent'?' frequent-group':''}" aria-label="${title}">
+      <div class="group-heading"><button class="group-toggle" type="button" data-group="${id}" aria-expanded="${open}" aria-controls="group-${id}"${id==='frequent'?' title="До 10 пунктов по частоте вставки. При равной частоте выше последний использованный."':''}>${icon('down','chev')}<span>${title}</span><span class="group-count">${list.length}${id==='frequent'?' / 10':''}</span></button></div>
+      <div class="group-content" id="group-${id}"${open?'':' hidden'}>${empty}${list.map(item=>rowHtml(item,query,id)).join('')}</div>
+    </section>`;
+  }).join('');
+  $('search-empty').hidden=!query || count>0;
+  $('search-summary').hidden=!query;
+  $('search-summary').textContent=query?'Найдено: '+count:'';
+  $('clear-search').hidden=!query;
+  $('storage-warning').hidden=persistentStorage;
+}
+
+function syntaxHighlight(value) {
+  const functions='SUM|AVG|MIN|MAX|COUNT|CAST|ROUND|COALESCE|NULLIF|ROW_NUMBER|RANK|DENSE_RANK|LAG|LEAD|LAGINFRAME|LEADINFRAME|FIRST_VALUE|LAST_VALUE|CONCAT|TRIM|TRIMBOTH|LOWER|UPPER|LOWERUTF8|UPPERUTF8|SUBSTRING|SUBSTRINGUTF8|DATE_TRUNC|DATE_FORMAT|TOSTARTOFMONTH|TOSTARTOFYEAR|TODATE';
+  const keywords='SELECT|FROM|WHERE|AS|AND|OR|NOT|NULL|IS|BY|GROUP|ORDER|HAVING|JOIN|ON|LEFT|RIGHT|INNER|FULL|OUTER|CROSS|UNION|ALL|WITH|OVER|PARTITION|ROWS|BETWEEN|UNBOUNDED|PRECEDING|FOLLOWING|CURRENT|ROW|EXISTS|IN|LIMIT|OFFSET|ASC|DESC|DISTINCT|CASE|WHEN|THEN|ELSE|END|NUMERIC|TEXT|DATE|DECIMAL|CHAR';
+  const re=new RegExp('--[^\\n]*|/\\*[\\s\\S]*?\\*/|\\{\\{[^{}]+\\}\\}|[!$][\\wа-яёА-ЯЁ.-]+[!$]|\'(?:\'\'|[^\'])*\'|"(?:""|[^"])*"|`(?:``|[^`])*`|\\b(?:'+functions+'|'+keywords+')\\b|\\b\\d+(?:\\.\\d+)?\\b','gi');
+  const fnRe=new RegExp('^(?:'+functions+')$','i');
+  let html='',last=0;
+  for(const match of value.matchAll(re)) {
+    html+=escapeHtml(value.slice(last,match.index));
+    const token=match[0];
+    let type=/^(--|\/\*)/.test(token)?'comment':/^\{\{/.test(token)?'placeholder':/^[!$]/.test(token)?'variable':/^'/.test(token)?'string':/^["`]/.test(token)?'identifier':/^\d/.test(token)?'num':fnRe.test(token)?'fn':'key';
+    html+='<span class="sql-'+type+'">'+escapeHtml(token)+'</span>';
+    last=match.index+token.length;
+  }
+  return html+escapeHtml(value.slice(last));
+}
+function syncEditor() {
+  $('code-highlight').innerHTML=syntaxHighlight(sql.value)+'\n';
+  $('gutter-lines').textContent=Array.from({length:sql.value.split('\n').length},(_,i)=>i+1).join('\n');
+  syncScroll();
+}
+function updatePosition() {
+  const before=sql.value.slice(0,sql.selectionStart), lines=before.split('\n');
+  $('active-line').style.top=(6+(lines.length-1)*19.5-sql.scrollTop)+'px';
+  $('editor-position').textContent='Стр. '+lines.length+', стлб. '+(lines.at(-1).length+1);
+}
+function syncScroll() {
+  $('code-highlight').style.transform=`translate(${-sql.scrollLeft}px,${-sql.scrollTop}px)`;
+  $('gutter-lines').style.transform=`translateY(${-sql.scrollTop}px)`;
+  updatePosition();
+}
+function rememberRange() {savedRange={start:sql.selectionStart,end:sql.selectionEnd};updatePosition();}
+['select','click','keyup','input','focus','blur'].forEach(name=>sql.addEventListener(name,rememberRange));
+document.addEventListener('selectionchange',()=>{if(document.activeElement===sql)rememberRange();});
+sql.addEventListener('scroll',syncScroll);
+function showCaret(position) {
+  const top=6+(sql.value.slice(0,position).split('\n').length-1)*19.5;
+  if(top<sql.scrollTop)sql.scrollTop=top;
+  if(top+19.5>sql.scrollTop+sql.clientHeight)sql.scrollTop=top+19.5-sql.clientHeight+24;
+  syncScroll();
+}
+function replaceRange(text,start,end,selectStart,selectEnd=selectStart) {
+  inserting=true;
+  sql.focus({preventScroll:true});sql.setSelectionRange(start,end);
+  let applied=false;
+  try { applied=document.execCommand('insertText',false,text); } catch(_) {}
+  if(!applied) {sql.setRangeText(text,start,end,'end');sql.dispatchEvent(new Event('input',{bubbles:true}));}
+  sql.setSelectionRange(selectStart,selectEnd);
+  inserting=false;
+  rememberRange();syncEditor();showCaret(selectStart);
+}
+function endSnippet() {snippet=null;beforeEdit=null;$('snippet-status').hidden=true;}
+function updateSnippetStatus() {
+  if(!snippet)return;
+  $('snippet-status').hidden=false;
+  $('snippet-status').textContent='Параметр '+(snippet.index+1)+' из '+snippet.slots.length+' · Tab — далее · Esc — завершить';
+}
+function selectSlot(index) {
+  if(!snippet)return;
+  if(index<0){endSnippet();return;}
+  const slot=snippet.slots[index];
+  if(!slot){const end=snippet.end;endSnippet();sql.setSelectionRange(end,end);rememberRange();return;}
+  snippet.index=index;sql.focus({preventScroll:true});sql.setSelectionRange(slot.start,slot.end);
+  rememberRange();updateSnippetStatus();showCaret(slot.start);
+}
+sql.addEventListener('beforeinput',()=>{if(snippet&&!inserting)beforeEdit={value:sql.value,start:sql.selectionStart,end:sql.selectionEnd};});
+sql.addEventListener('input',()=>{
+  if(snippet&&!inserting){
+    if(!beforeEdit){endSnippet();}
+    else {
+      const old=beforeEdit.value,now=sql.value,slot=snippet.slots[snippet.index];
+      let a=beforeEdit.start,b=beforeEdit.end;beforeEdit=null;
+      const delta=now.length-old.length;
+      if(now.slice(0,a)!==old.slice(0,a)||now.slice(b+delta)!==old.slice(b)||b+delta<a){
+        a=0;while(a<old.length&&a<now.length&&old[a]===now[a])a++;
+        b=old.length;let c=now.length;while(b>a&&c>a&&old[b-1]===now[c-1]){b--;c--;}
+      }
+      if(a<slot.start||b>slot.end)endSnippet();
+      else {slot.end+=delta;for(let i=snippet.index+1;i<snippet.slots.length;i++){snippet.slots[i].start+=delta;snippet.slots[i].end+=delta;}snippet.end+=delta;}
+    }
+  }
+  syncEditor();
+});
+sql.addEventListener('click',()=>{
+  if(!snippet)return;
+  const index=snippet.slots.findIndex(s=>sql.selectionStart>=s.start&&sql.selectionEnd<=s.end);
+  if(index<0)endSnippet();else{snippet.index=index;updateSnippetStatus();}
+});
+sql.addEventListener('keydown',event=>{
+  if(!snippet)return;
+  if(event.key==='Escape'){event.preventDefault();endSnippet();}
+  else if(event.key==='Tab'){
+    if(event.shiftKey&&snippet.index===0){endSnippet();return;}
+    event.preventDefault();selectSlot(snippet.index+(event.shiftKey?-1:1));
+  } else if((event.ctrlKey||event.metaKey)&&['z','y'].includes(event.key.toLowerCase()))endSnippet();
+});
+function insertItem(id, requestedVariant) {
+  const item=itemById(id);if(!item)return;
+  const range={...savedRange};
+  let v=variantsOf(item).find(v=>v.id===requestedVariant)||chosenVariant(item);
+  if(!v)return;
+  const selected=sql.value.slice(range.start,range.end);
+  if(id==='count'&&!requestedVariant&&selected&&v.id==='rows')v=variantsOf(item).find(v=>v.id==='values');
+  closePreview(false);endSnippet();
+  const before=sql.value.slice(0,range.start);
+  const currentLine=before.split('\n').at(-1);
+  const indent=currentLine.match(/^\s*/)[0];
+  const prefix=item.separator==='line'&&currentLine.trim()?'\n'+indent:'';
+  const raw=v.code.replace(/\n/g,'\n'+indent);
+  let text=prefix,last=0,index=0;
+  const slots=[];
+  for(const match of raw.matchAll(/\{\{([^{}]+)\}\}/g)){
+    text+=raw.slice(last,match.index);
+    const start=range.start+text.length;
+    const useSelection=index===0&&v.wrap&&selected;
+    text+=useSelection?selected:match[1];
+    if(!useSelection)slots.push({start,end:range.start+text.length});
+    index++;last=match.index+match[0].length;
+  }
+  text+=raw.slice(last);
+  const first=slots[0];
+  replaceRange(text,range.start,range.end,first?.start??range.start+text.length,first?.end??range.start+text.length);
+  if(first){snippet={slots,index:0,end:range.start+text.length};updateSnippetStatus();}
+  preferences[dialect+':'+id]=v.id;
+  const scroll=$('functions-scroll').scrollTop;
+  recordUse(id);renderFunctions();$('functions-scroll').scrollTop=scroll;
+  announce('Вставлено: '+(v.insertionName||item.title)+'. '+(first?'Замените параметры. Tab — следующий параметр.':''));
+}
+
+function closePreview(restore=false) {
+  if(!preview)return;
+  const anchor=preview.anchor;preview=null;$('preview-popover').hidden=true;
+  anchor?.setAttribute('aria-expanded','false');
+  if(restore&&anchor?.isConnected)anchor.focus({preventScroll:true});
+}
+function positionPreview() {
+  if(!preview?.anchor?.isConnected)return;
+  const pop=$('preview-popover'),anchor=preview.anchor.getBoundingClientRect(),panel=$('functions-card').getBoundingClientRect();
+  const left=panel.left-pop.offsetWidth-9;
+  pop.style.left=Math.max(8,left>=8?left:Math.min(innerWidth-pop.offsetWidth-8,panel.left))+'px';
+  pop.style.top=Math.max(8,Math.min(anchor.top-14,innerHeight-pop.offsetHeight-8))+'px';
+}
+function refreshPreview() {
+  if(!preview)return;
+  const item=itemById(preview.id),v=variantsOf(item).find(v=>v.id===preview.variant)||variantsOf(item)[0];
+  preview.variant=v.id;
+  $('preview-code').innerHTML=syntaxHighlight(v.code).replace(/\{\{([^{}]+)\}\}/g,'$1');
+  $('preview-note').textContent=v.note;
+  $('preview-placement').textContent=item.placement||'В SQL-выражении';
+  const selected=savedRange.start!==savedRange.end;
+  $('preview-hint').textContent=v.code.includes('{{')?(selected&&v.wrap?'Выделение станет первым параметром. ':'Замените синие параметры. ')+'Tab — следующий.':'Вставка '+(selected?'вместо выделения.':'в позицию курсора.');
+  positionPreview();
+}
+function openPreview(id,anchor) {
+  if(preview?.id===id&&preview.anchor===anchor){closePreview(true);return;}
+  closePreview();
+  const item=itemById(id);if(!item)return;
+  const variants=variantsOf(item),chosen=chosenVariant(item);
+  preview={id,anchor,variant:chosen.id};
+  anchor.setAttribute('aria-expanded','true');
+  $('preview-title').textContent=item.title;
+  $('preview-title').classList.toggle('human',!!item.human);
+  $('preview-description').textContent=item.description;
+  $('variant-field').hidden=variants.length<2;
+  $('preview-variant').innerHTML=variants.map(v=>'<option value="'+v.id+'">'+escapeHtml(v.label)+'</option>').join('');
+  $('preview-variant').value=chosen.id;
+  $('preview-popover').hidden=false;
+  refreshPreview();
+  (variants.length>1?$('preview-variant'):$('preview-close')).focus({preventScroll:true});
+}
+$('preview-close').addEventListener('click',()=>closePreview(true));
+$('preview-variant').addEventListener('change',()=>{if(preview){preview.variant=$('preview-variant').value;refreshPreview();}});
+$('preview-insert').addEventListener('click',()=>{if(preview)insertItem(preview.id,preview.variant);});
+document.addEventListener('pointerdown',event=>{if(preview&&!$('preview-popover').contains(event.target)&&!event.target.closest('[data-info]'))closePreview();});
+document.addEventListener('focusin',event=>{if(preview&&!$('preview-popover').contains(event.target)&&event.target!==preview.anchor)closePreview();});
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&preview){event.preventDefault();event.stopPropagation();closePreview(true);}});
+$('functions-scroll').addEventListener('scroll',()=>closePreview());
+window.addEventListener('resize',()=>{closePreview();});
+window.addEventListener('scroll',()=>{if(preview)positionPreview();});
+$('function-groups').addEventListener('click',event=>{
+  const button=event.target.closest('button');if(!button)return;
+  if(button.dataset.insert){if(event.detail>1)return;insertItem(button.dataset.insert);}
+  else if(button.dataset.info)openPreview(button.dataset.info,button);
+  else if(button.dataset.group){
+    closePreview();
+    const id=button.dataset.group,set=$('function-search').value.trim()?searchClosed:closedGroups;
+    set.has(id)?set.delete(id):set.add(id);
+    const scroll=$('functions-scroll').scrollTop;renderFunctions();$('functions-scroll').scrollTop=scroll;
+    document.querySelector('[data-group="'+id+'"]').focus({preventScroll:true});
+  }
+});
+function visibleNavigation(){return [...$('function-groups').querySelectorAll('[data-group],[data-insert]')].filter(e=>e.getClientRects().length);}
+$('function-groups').addEventListener('keydown',event=>{
+  const button=event.target.closest('button');if(!button)return;
+  if(['ArrowDown','ArrowUp','Home','End'].includes(event.key)){
+    event.preventDefault();const list=visibleNavigation();let index=list.indexOf(button);
+    if(index<0)index=list.indexOf(button.closest('.function-row')?.querySelector('[data-insert]'));
+    const next=event.key==='Home'?0:event.key==='End'?list.length-1:Math.max(0,Math.min(list.length-1,index+(event.key==='ArrowDown'?1:-1)));
+    list[next]?.focus();
+  }else if(button.dataset.group&&['ArrowLeft','ArrowRight'].includes(event.key)){
+    event.preventDefault();if((event.key==='ArrowRight')!==(button.getAttribute('aria-expanded')==='true'))button.click();
+  }
+});
+function updateSearch() {closePreview();searchClosed.clear();renderFunctions();$('functions-scroll').scrollTop=0;}
+function resetSearch() {$('function-search').value='';updateSearch();$('function-search').focus();}
+$('function-search').addEventListener('input',updateSearch);
+$('function-search').addEventListener('keydown',event=>{
+  if(event.key==='Escape'){event.preventDefault();resetSearch();}
+  else if(event.key==='ArrowDown'){event.preventDefault();visibleNavigation()[0]?.focus();}
+});
+$('clear-search').addEventListener('click',resetSearch);
+$('empty-reset').addEventListener('click',resetSearch);
+$('dialect').addEventListener('change',()=>{
+  dialect=$('dialect').value;closePreview();renderFunctions();
+  announce('Диалект справочника: '+$('dialect').selectedOptions[0].text+'. SQL в редакторе не изменён.');
+});
+
+// Drop использует сохранённую каретку, как drop функции в текущем редакторе портала.
+$('function-groups').addEventListener('dragstart',event=>{
+  const button=event.target.closest('[data-insert]');if(!button)return;
+  closePreview();dragged={type:'function',id:button.dataset.insert};
+  event.dataTransfer.effectAllowed='copy';event.dataTransfer.setData('text/plain',chosenVariant(itemById(dragged.id)).code.replace(/\{\{([^{}]+)\}\}/g,'$1'));
+});
+document.addEventListener('dragend',()=>{dragged=null;$('editor-card').classList.remove('drop-over');});
+$('editor-card').addEventListener('dragover',event=>{if(dragged){event.preventDefault();event.dataTransfer.dropEffect='copy';$('editor-card').classList.add('drop-over');}});
+$('editor-card').addEventListener('dragleave',event=>{if(!$('editor-card').contains(event.relatedTarget))$('editor-card').classList.remove('drop-over');});
+$('editor-card').addEventListener('drop',event=>{
+  if(!dragged)return;event.preventDefault();const value=dragged;dragged=null;$('editor-card').classList.remove('drop-over');
+  if(value.type==='function')insertItem(value.id);else insertPlain(value.text);
+});
+
+const demoTables=[
+  ['sales',['order_id','order_date','customer_id','amount','region']],
+  ['customers',['customer_id','customer_name','city','department']],
+  ['products',['product_id','product_name','category','price']],
+  ['order_items',['order_id','product_id','quantity','amount']],
+  ['sales_archive',['order_id','order_date','customer_id','amount']],
+  ['sales_plan',['period','region','amount']],
+  ['regions',['region_id','region_name']],
+  ['departments',['department_id','department_name']],
+  ['employees',['employee_id','department_id','full_name']],
+  ['calendar',['date','year','month','day']],
+  ['exchange_rates',['date','currency','rate']],
+  ['shipments',['order_id','shipment_date','status']],
+  ['warehouses',['warehouse_id','warehouse_name']],
+  ['inventory',['warehouse_id','product_id','quantity']],
+  ['returns',['order_id','return_date','amount']],
+  ['payments',['order_id','payment_date','amount']]
+];
+function quoteIdentifier(name){const quote=dialect==='pg'?'"':'`';return quote+name.replaceAll(quote,quote+quote)+quote;}
+function fieldText(field){return ($('prefix-table').checked?quoteIdentifier(field.dataset.owner)+'.':'')+quoteIdentifier(field.dataset.field);}
+function insertPlain(text){closePreview();endSnippet();const {start,end}=savedRange;replaceRange(text,start,end,start+text.length);}
+function renderTables(){
+  const query=normalize($('table-search').value.trim());
+  $('tables').innerHTML=demoTables.filter(([name])=>normalize(name).includes(query)).map(([name,fields])=>`<div><button class="table-row" data-table="${name}" draggable="true" aria-expanded="false" title="Двойной клик — вставить имя таблицы">${icon('right','chev')}${icon('table')}<span class="table-name">${name}</span></button><div class="table-fields" hidden>${fields.map(field=>`<button class="field" draggable="true" data-field="${field}" data-owner="${name}" title="Двойной клик или Enter — вставить поле">${field}</button>`).join('')}</div></div>`).join('')||'<p class="group-empty">Таблицы не найдены</p>';
+}
+$('table-search').addEventListener('input',renderTables);
+$('tables').addEventListener('click',event=>{
+  const row=event.target.closest('[data-table]');if(row&&event.detail<2){const open=row.getAttribute('aria-expanded')!=='true';row.setAttribute('aria-expanded',String(open));row.nextElementSibling.hidden=!open;row.querySelector('use').setAttribute('href',open?'#i-down':'#i-right');}
+});
+$('tables').addEventListener('dblclick',event=>{const field=event.target.closest('[data-field]'),table=event.target.closest('[data-table]');if(field)insertPlain(fieldText(field));else if(table)insertPlain(quoteIdentifier('demo')+'.'+quoteIdentifier(table.dataset.table));});
+$('tables').addEventListener('keydown',event=>{const field=event.target.closest('[data-field]');if(field&&event.key==='Enter'){event.preventDefault();insertPlain(fieldText(field));}});
+$('tables').addEventListener('dragstart',event=>{
+  const field=event.target.closest('[data-field]'),table=event.target.closest('[data-table]');if(!field&&!table)return;
+  dragged={type:'text',text:field?fieldText(field):quoteIdentifier('demo')+'.'+quoteIdentifier(table.dataset.table)};
+  event.dataTransfer.effectAllowed='copy';event.dataTransfer.setData('text/plain',dragged.text);
+});
+
+const panelWidths={left:parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--left-width')),right:parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--right-width'))};
+function panelCard(side){return $(side==='left'?'source-card':'functions-card');}
+function setPanelWidth(side,value){
+  const min=side==='left'?168:268;
+  panelWidths[side]=Math.max(min,Math.min(360,value));
+  $('workspace').style.setProperty('--'+side+'-width',panelWidths[side]+'px');
+  document.querySelector('[data-resize="'+side+'"]').setAttribute('aria-valuenow',Math.round(panelWidths[side]));
+}
+function togglePanel(side){
+  closePreview();const card=panelCard(side),button=$('toggle-'+side);
+  const collapsed=card.classList.toggle('collapsed');
+  $('workspace').style.setProperty('--'+side+'-width',collapsed?'40px':panelWidths[side]+'px');
+  button.setAttribute('aria-expanded',String(!collapsed));
+  button.setAttribute('aria-label',(collapsed?'Развернуть ':'Свернуть ')+(side==='left'?'таблицы':'функции'));
+  button.querySelector('use').setAttribute('href',side==='left'?(collapsed?'#i-right':'#i-left'):(collapsed?'#i-left':'#i-right'));
+  document.querySelector('[data-resize="'+side+'"]').hidden=collapsed;
+  if(!collapsed&&document.activeElement===$('restore-'+side))button.focus();
+}
+for(const side of ['left','right']){
+  $('toggle-'+side).addEventListener('click',()=>togglePanel(side));
+  $('restore-'+side).addEventListener('click',()=>togglePanel(side));
+}
+for(const handle of document.querySelectorAll('[data-resize]')){
+  const side=handle.dataset.resize;
+  handle.setAttribute('aria-valuenow',panelWidths[side]);
+  handle.addEventListener('pointerdown',event=>{
+    if(event.button!==0)return;event.preventDefault();closePreview();
+    const startX=event.clientX,startWidth=panelWidths[side];
+    handle.setPointerCapture(event.pointerId);handle.parentElement.classList.add('resizing');
+    const move=e=>setPanelWidth(side,startWidth+(e.clientX-startX)*(side==='left'?1:-1));
+    const stop=()=>{handle.removeEventListener('pointermove',move);handle.removeEventListener('pointerup',stop);handle.removeEventListener('pointercancel',stop);handle.parentElement.classList.remove('resizing');};
+    handle.addEventListener('pointermove',move);handle.addEventListener('pointerup',stop);handle.addEventListener('pointercancel',stop);
+  });
+  handle.addEventListener('keydown',event=>{
+    if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+    event.preventDefault();
+    const min=side==='left'?168:268;
+    const value=event.key==='Home'?min:event.key==='End'?360:panelWidths[side]+(event.key==='ArrowRight'?10:-10)*(side==='left'?1:-1);
+    setPanelWidth(side,value);
+  });
+}
+$('check-sql').addEventListener('click',()=>toast(sql.value.trim()?'В локальном макете SQL не выполняется. Проверка запроса доступна при подключении к источнику.':'Введите SQL-запрос для проверки.'));
+$('accept-sql').addEventListener('click',()=>{acceptedSql=sql.value;toast('Текст принят в локальном макете. В портал не отправлен.');});
+$('cancel-sql').addEventListener('click',()=>{closePreview();endSnippet();if(sql.value!==acceptedSql){sql.value=acceptedSql;savedRange={start:sql.value.length,end:sql.value.length};sql.setSelectionRange(savedRange.start,savedRange.end);syncEditor();toast('Изменения SQL отменены.');}else toast('Нет изменений для отмены.');});
+renderTables();renderFunctions();sql.setSelectionRange(sql.value.length,sql.value.length);syncEditor();
+
+})();
+</script>
+</body>
+</html>

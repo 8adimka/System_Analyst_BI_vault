@@ -1,0 +1,1050 @@
+Источник: https://www.naumen.ru/docs/sd/nsdpro/Content/admin_applied/Gateway_5_2.htm
+Получено: 2026-11-20
+
+Методы получения справочной информации. Внешняя система – Заказчик
+Skip To Main Content
+Account
+Settings
+Logout
+placeholder
+Account
+Settings
+Logout
+Filter:
+Все разделы
+Submit Search
+Account
+Settings
+Logout
+Методы получения справочной информации. Внешняя система – Заказчик
+Получение списка услуг (listService)
+Получение экземпляров справочника (listUserCatalogValues)
+Получение списка расположений "Верхнего уровня" (listLocations)
+Получение списка расположений, вложенных в другое расположение (listSubLocations)
+Получение списка организационных единиц (listOu)
+Получение списка часовых поясов (listTimeZone)
+Получение списка классов обслуживания (listServiceTime)
+Поиск сотрудника (findEmployee)
+Схема получения справочной информации.
+Получение списка услуг (listService)
+Общие сведения
+| Код операции:
+| listService
+| Наименование операции:
+| Получение списка услуг в зависимости от выполняемой роли системы
+| Назначение операции:
+| Операция предназначена для получения списка услуг
+| Адрес для выполнения метода:
+|
+<URL>/gateway/services/rest/listService?accessKey=<accessKey>&params=user,role,humanFormat,getDynamicFields
+Описание входных параметров
+| №
+| Код параметра
+| Описание параметра
+| Обязательность
+| Способ заполнения/Тип
+| 1
+| accessKey
+| Ключ доступа
+| +
+| string
+| 2
+| role
+|
+Принимает одно из значений:
+- performer – исполнитель
+- client – заказчик
+| +
+| string
+| 3
+| humanFormat
+|
+Принимает одно из значений:
+- true – в итоговом выводе отменяется экранирование
+- false – вывод осуществляется с экранированием значений
+| +
+| bool
+| 4
+| getDynamicFields
+|
+Параметр для вывода полей, связанных с услугой/компонентом/видом запроса аналитическими справочниками
+| -
+| bool
+Описание выходных параметров
+Выходные данные: объект в формате json.
+Пример использования
+| Операция:
+| Получение списка оказываемых услуг
+| Код:
+| listService
+| Тип запроса:
+| GET
+|
+Шаблон:
+<URL>/gateway/services/rest/listService?accessKey=<accessKey>&params=user,role,humanFormat,getDynamicFields
+|
+Пример запроса:
+<URL>/gateway/services/rest/listService?accessKey=<accessKey>&params=user,'client',true,false
+|
+Пример ответа (код результата обработки запроса):
+202 accepted
+|
+Тело ответа (application/json):
+{
+"uuid": "data$11233" // id-созданного события на шлюзе
+}
+Ответное событие на шлюзе
+Формируемое событие на шлюзе: Список оказываемых услуг
+Тип события: listService
+Тип запроса: POST
+Тело события (application/json):
+Copy
+[
+{
+"sla": [
+{
+"uuid": "rules$1691276",
+"title": "sla1",
+"listServices": ["service$1622165","service$1622166"],
+"routes": ["catalogs$1622168"],
+"ou": ["ou$1622165","ou$1622166"],
+"urgency": "0", // поддерживаемые значения – 0 (наивысший),1,2,4 (низкий)
+"timeRequest": "8", // указывается временной интервал в часах
+"servicetime": "8x5", // указывается код класса обслуживания
+"timezone": "Europe/Moscow" // указывается код часового пояса
+},
+{
+"uuid": "rules$1691277",
+"title": "sla2",
+"listServices": ["service$1622167","service$1622168"],
+"routes": ["catalogs$1622168"],
+"ou": ["ou$1622165","ou$1622166"],
+"urgency": "1", // поддерживаемые значения – 0 (наивысший),1,2,4 (низкий)
+"timeRequest": "16", // указывается временной интервал в часах
+"servicetime": "8x5", // указывается код класса обслуживания
+"timezone": "Europe/Moscow" // указывается код часового пояса
+},
+{
+"uuid": "rules$1691278",
+"title": "sla3",
+"listServices": ["service$1622165","service$1622166"],
+"routes": ["catalogs$1622168"],
+"ou": ["ou$1622165","ou$1622166"],
+"urgency": "2", // поддерживаемые значения – 0 (наивысший),1,2,4 (низкий)
+"timeRequest": "32", // указывается временной интервал в часах
+"servicetime": "8x5", // указывается код класса обслуживания
+"timezone": "Europe/Moscow" // указывается код часового пояса
+}
+],
+"routes": [
+{
+"uuid": "catalogs$1691276",
+"title": "Прочее",
+"parent": "service$1622165",
+"parentTitle": "Печатающие устройства (принтер, мфу, ксерокс, копир)"
+},
+{
+"uuid": "catalogs$1691275",
+"title": "Восстановление работоспособности",
+"parent": "service$1622165",
+"parentTitle": "Печатающие устройства (принтер, мфу, ксерокс, копир)"
+},
+{
+"uuid": "catalogs$180543668",
+"title": "Демонтаж или перемещение оборудования",
+"parent": "service$180445914",
+"parentTitle": "Оснащение и управление"
+}
+],
+"inventorynum": "COM00351351",
+"components": [
+{
+"uuid": "service$271691917",
+"title": "Копировальный аппарат",
+"parent": "service$1622165"
+},
+{
+"uuid": "service$271691918",
+"title": "Принтер",
+"parent": "service$1622165"
+},
+{
+"uuid": "service$271691919",
+"title": "Плоттер",
+"parent": "service$1622165"
+},
+{
+"uuid": "service$271691921",
+"title": "МФУ (Многофункциональное устройство)",
+"parent": "service$1622165"
+},
+{
+"uuid": "service$180445914",
+"title": "Оснащение и управление",
+"parent": "service$1622165"
+}
+],
+"description": "Печатающие устройства (принтер, мфу, ксерокс, копир)",
+"serviceid": "COM017.IS101",
+"title": "Печатающие устройства (принтер, мфу, ксерокс, копир)",
+"uuid": "service$1622165"
+},
+{
+"routes": [
+{
+"uuid": "route$19829173",
+"title": "Прочее",
+"parent": "service$1622147",
+"parentTitle": "Базовое пользовательское ПО"
+},
+{
+"uuid": "route$1690950",
+"title": "Установка программного обеспечения",
+"parent": "service$1622147",
+"parentTitle": "Базовое пользовательское ПО"
+},
+{
+"uuid": "route$1690949",
+"title": "Восстановление работоспособности",
+"parent": "service$1622147",
+"parentTitle": "Базовое пользовательское ПО"
+},
+{
+"uuid": "route$1690951",
+"title": "Консультация",
+"parent": "service$1622147",
+"parentTitle": "Базовое пользовательское ПО"
+},
+{
+"uuid": "route$60470187",
+"title": "Восстановление работоспособности Citrix",
+"parent": "service$1622147",
+"parentTitle": "Базовое пользовательское ПО"
+}
+],
+"inventorynum": "COM00333333",
+"components": [],
+"description": "Базовое пользовательское ПО",
+"serviceid": "COM003.IS100",
+"title": "Базовое пользовательское ПО",
+"uuid": "service$1622147"
+}
+]
+Получение экземпляров справочника (listUserCatalogValues)
+Общие сведения
+| Код операции:
+| listUserCatalogValues
+| Наименование операции:
+| Возврат элементов аналитических справочников
+| Назначение операции:
+| Операция предназначена для получения элементов аналитических справочников.
+Метод поддерживает постраничный вывод с указанием номера страницы и количества объектов
+| Адрес для выполнения метода:
+|
+<URL>/gateway/services/rest/listUserCatalogValues?params='UUID'&accessKey=<accessKey>
+Описание входных параметров
+| №
+| Код параметра
+| Описание параметра
+| Обязательность
+| Способ заполнения/Тип
+| 1
+| accessKey
+| Ключ доступа
+| +
+| string
+| 2
+| UUID
+| Идентификатор справочника: значение UUID справочника из системы или внешний ключ справочника, содержащийся в idHolder системы
+| +
+| string
+Описание выходных параметров
+| №
+| Код параметра
+| Описание параметра
+| Обязательность
+| Способ заполнения/Тип
+| 1
+| uuid
+| UUID
+| +
+| string
+| 4
+| title
+| Название справочника/экземпляра
+| +
+| string
+| 5
+| state
+| Код статуса
+| +
+| string
+| 6
+| values
+| Значения экземпляров
+| +
+| string
+Пример использования
+| Операция:
+| Получение экземпляров справочника
+| Код:
+| listUserCatalogValues
+| Тип запроса:
+| GET
+|
+Шаблон:
+<URL>/gateway/services/rest/listUserCatalogValues?params='UUID'&accessKey=<accessKey>
+|
+Пример запроса без пагинации:
+<URL>/gateway/services/rest/listUserCatalogValues?params='1234'&accessKey=11111111-1111-1111-1111-111111111
+|
+Пример запроса с пагинацией:
+<URL>/gateway/services/rest/listUserCatalogValues?params='1234',0,20&accessKey=11111111-1111-1111-1111-111111111
+|
+Пример ответа (код результата обработки запроса):
+202 accepted
+|
+Тело ответа (application/json):
+{
+"uuid": "data$11233" // id-созданного события на шлюзе
+}
+Ответное событие на шлюзе
+Формируемое событие на шлюзе: Список экземпляров справочника
+Тип события: rest
+Тип запроса: POST
+Тело события (application/json):
+Copy
+"userCatalog" : [
+"uuid" : "analyticalCat$38378701",
+"title" : "Справочник сетей",
+"state" : "registered",
+"values" : [
+{
+"uuid" : "analyticalCat$38378702",
+"title" : "Сеть wi-fi R1001",
+"state" : "registered",
+},
+{
+"uuid" : "analyticalCat$38378703",
+"title" : "Сеть wi-fi R1002",
+"state" : "registered",
+}
+...
+]
+Получение списка расположений "Верхнего уровня" (listLocations)
+Общие сведения
+| Код операции:
+| listLocations
+| Наименование операции:
+| Получение списка расположений "Верхнего уровня" (listLocations)
+| Назначение операции:
+| Операция предназначена для получения списка расположений "Верхнего уровня" (listLocations)
+| Адрес для выполнения метода:
+|
+<URL>/gateway/services/rest/listLocations?accessKey=<accessKey>
+Описание входных параметров
+| №
+| Код параметра
+| Описание параметра
+| Обязательность
+| Способ заполнения/Тип
+| 1
+| accessKey
+| Ключ доступа
+| +
+| string
+Описание выходных параметров
+| №
+| Код параметра
+| Описание параметра
+| Обязательность
+| Способ заполнения/Тип
+| 1
+| uuid
+| UUID
+| +
+| string
+| 2
+| creationdate
+| Дата создания
+| +
+| datetime
+| 3
+| lastmodifieddate
+| Дата последнего изменения
+| +
+| datetime
+| 4
+| title
+| Название
+| +
+| string
+| 5
+| Statecode+ statetitle
+| Статус (Код + Название)
+| +
+| string
+| 6
+| address
+| Адрес
+| -
+| string
+| 7
+| idHolder
+| Внешний ключ
+| -
+| string
+|
+8
+|
+description
+|
+Описание расположения
+|
+-
+|
+text
+Пример использования
+| Операция:
+| Получение списка расположений "Верхнего уровня" (listLocations)
+| Код:
+| listLocations
+| Тип запроса:
+| GET
+|
+Шаблон:
+<URL>/gateway/services/rest/listLocations?accessKey=<accessKey>
+|
+Пример запроса:
+<URL>/gateway/services/rest/listLocations?accessKey=<accessKey>
+|
+Пример ответа (код результата обработки запроса):
+202 accepted
+|
+Тело ответа (application/json):
+{
+"uuid": "data$11233" // id-созданного события на шлюзе
+}
+Ответное событие на шлюзе
+Формируемое событие на шлюзе: Список расположений
+Тип события: listLocations
+Тип запроса: POST
+Тело события (application/json):
+Copy
+[
+{
+"creationdate": "2016-05-06 09:50:45",
+"address": null,
+"statetitle": "Обслуживается",
+"lastmodifieddate": "2016-09-22 11:45:23",
+"title": "Местоположение не определено",
+"statecode": "registered",
+"uuid": "location$402106",
+"idHolder": "frk2-123kdjc-46kz",
+"description" : "Описание для расположения",
+},
+{
+"creationdate": "2016-05-25 04:37:35",
+"address": null,
+"statetitle": "Обслуживается",
+"lastmodifieddate": "2017-11-07 04:53:42",
+"title": "НАЗВАНИЕ",
+"statecode": "registered",
+"uuid": "location$1468192",
+"idHolder": "frk2-123kdjc-47kz",
+"description" : "Описание для расположения",
+},
+{
+"creationdate": "2016-08-26 08:51:33",
+"address": "АДРЕС",
+"statetitle": "Обслуживается",
+"lastmodifieddate": "2017-10-25 05:17:34",
+"title": "СИСТЕМА",
+"statecode": "registered",
+"uuid": "location$15981101",
+"idHolder": "frk2-123kdjc-46kz1",
+"description" : "Описание для расположения",
+},
+{
+"creationdate": "2016-08-26 08:52:32",
+"address": "АДРЕС",
+"statetitle": "Обслуживается",
+"lastmodifieddate": "2016-11-16 11:45:54",
+"title": "НАЗВАНИЕ ",
+"statecode": "registered",
+"uuid": "location$15981107"
+"idHolder": "frk2-123kdjc-48kz",
+"description" : "Описание для расположения",
+},
+{
+"creationdate": "2016-08-26 08:54:00",
+"address": "АДРЕС",
+"statetitle": "Обслуживается",
+"lastmodifieddate": "2017-10-25 05:17:37",
+"title": "НАЗВАНИЕ",
+"statecode": "registered",
+"uuid": "location$15981108"
+"idHolder": "frk2-123kdjc-46kz2",
+"description" : "Описание для расположения",
+},
+{
+"creationdate": "2016-08-26 08:54:02",
+"address": "АДРЕС",
+"statetitle": "Обслуживается",
+"lastmodifieddate": "2017-10-25 05:17:29",
+"title": "СИСТЕМА",
+"statecode": "registered",
+"uuid": "location$15981109"
+"idHolder": "frk2-123kdjc-46kz3",
+"description" : "Описание для расположения",
+},
+{
+"creationdate": "2016-08-26 08:54:03",
+"address": "АДРЕС",
+"statetitle": "Обслуживается",
+"lastmodifieddate": "2017-10-25 05:17:35",
+"title": "НАЗВАНИЕ",
+"statecode": "registered",
+"uuid": "location$15981110"
+"idHolder": "frk2-123kdjc-46kz4",
+"description" : "Описание для расположения",
+]
+Получение списка расположений, вложенных в другое расположение (listSubLocations)
+Общие сведения
+| Код операции:
+| listSubLocations
+| Наименование операции:
+| Получение списка расположений, вложенных в другое расположение" (listSubLocations)
+| Назначение операции:
+| Операция предназначена для получения списка расположений, вложенных в другое расположение" (listSubLocations)
+| Адрес для выполнения метода:
+|
+<URL>/gateway/services/rest/listSubLocations?accessKey=<accessKey>&params=<headLocationID>
+Описание входных параметров
+| №
+| Код параметра
+| Описание параметра
+| Обязательность
+| Способ заполнения/Тип
+| 1
+| accessKey
+| Ключ доступа
+| +
+| string
+| 2
+| headLocationID
+| Идентификатор расположения верхнего уровня (цифровая часть)
+| +
+| string
+Описание выходных параметров
+| №
+| Код параметра
+| Описание параметра
+| Обязательность
+| Способ заполнения/Тип
+| 1
+| uuid
+| UUID
+| +
+| string
+| 2
+| creationdate
+| Дата создания
+| +
+| datetime
+| 3
+| lastmodifieddate
+| Дата последнего изменения
+| +
+| datetime
+| 4
+| title
+| Название
+| +
+| string
+| 5
+| Statecode + statetitle
+| Статус (Код + Название)
+| +
+| string
+| 6
+| address
+| Адрес
+| +
+| string
+| 7
+| idHolder
+| Внешний ключ
+| -
+| string
+|
+8
+|
+description
+|
+Описание расположения
+|
+-
+|
+text
+Пример использования
+| Операция:
+| Получение списка расположений, вложенных в другое расположение" (listSubLocations)
+| Код:
+| listSubLocations
+| Тип запроса:
+| GET
+|
+Шаблон:
+<URL>/gateway/services/rest/listSubLocations?accessKey=<accessKey>&params=<headLocationID>
+|
+Пример запроса:
+<URL>/gateway/services/rest/listSubLocations?accessKey=<accessKey>&params='headLocationID'
+|
+Пример ответа (код результата обработки запроса):
+202 accepted
+|
+Тело ответа (application/json):
+{
+"uuid": "data$11233" // id-созданного события на шлюзе
+}
+Ответное событие на шлюзе
+Формируемое событие на шлюзе: Список вложенных расположений
+Тип события: listSubLocations
+Тип запроса: POST
+Тело события (application/json):
+Copy
+[
+{
+"parent": null,
+"creationdate": "2016-08-26 08:51:33",
+"address": "АДРЕС",
+"statetitle": "Обслуживается",
+"lastmodifieddate": "2017-10-25 05:17:34",
+"title": "НАЗВАНИЕ",
+"statecode": "registered",
+"uuid": "location$15981101",
+"idHolder": "frk2-123kdjc-46kz6",
+"description" : "Описание для расположения",
+},
+{
+"parent": 15981101,
+"creationdate": "2016-05-06 09:53:46",
+"address": "АДРЕС",
+"statetitle": "Обслуживается",
+"lastmodifieddate": "2017-10-25 05:13:33",
+"title": "НАЗВАНИЕ",
+"statecode": "registered",
+"uuid": "location$402139",
+"idHolder": "frk2-123kdjc-46kz7",
+"description" : "Описание для расположения",
+},
+{
+"parent": 15981101,
+"creationdate": "2016-05-25 01:21:09",
+"address": "АДРЕС",
+"statetitle": "Обслуживается",
+"lastmodifieddate": "2017-10-25 04:27:29",
+"title": "НАЗВАНИЕ",
+"statecode": "registered",
+"uuid": "location$1440979",
+"idHolder": "frk2-123kdjc-46kz",
+"description" : "Описание для расположения",
+}
+]
+Получение списка организационных единиц (listOu)
+Общие сведения
+| Код операции:
+| listOu
+| Наименование операции:
+| Получение списка организационных единиц (listOu)
+| Назначение операции:
+| Операция предназначена для получения списка организационных единиц (listOu)
+| Адрес для выполнения метода:
+|
+<URL>/gateway/services/rest/listOu?accessKey=<accessKey>
+Описание входных параметров
+| №
+| Код параметра
+| Описание параметра
+| Обязательность
+| Способ заполнения/Тип
+| 1
+| accessKey
+| Ключ доступа
+| +
+| string
+Описание выходных параметров
+| №
+| Код параметра
+| Описание параметра
+| Обязательность
+| Способ заполнения/Тип
+| 1
+| uuid
+| UUID
+| +
+| string
+| 2
+| creationdate
+| Дата создания
+| +
+| datetime
+| 3
+| lastmodifieddate
+| Дата последнего изменения
+| +
+| datetime
+| 4
+| title
+| Название
+| +
+| string
+| 5
+| parent
+| Вышестоящая ОЕ
+| -
+| string
+| 6
+| companyType
+| Тип компании (название)
+| -
+| string
+| 7
+| idHolder
+| Внешний ключ
+| -
+| string
+Пример использования
+| Операция:
+| Получение списка организационных единиц (listOu)
+| Код:
+| listOu
+| Тип запроса:
+| GET
+|
+Шаблон:
+<URL>/gateway/services/rest/listOu?accessKey=<accessKey>
+|
+Пример запроса:
+<URL>/gateway/services/rest/listOu?accessKey=<accessKey>
+|
+Пример ответа (код результата обработки запроса):
+202 accepted
+|
+Тело ответа (application/json):
+{
+"uuid": "data$11233" // id-созданного события на шлюзе
+}
+Ответное событие на шлюзе
+Формируемое событие на шлюзе: Список организационных единиц
+Тип события: listOu
+Тип запроса: POST
+Тело события (application/json):
+Copy
+[
+{
+"creationdate": "2016-05-06 09:50:45",
+"lastmodifieddate": "2016-09-22 11:45:23",
+"title": "Название",
+"uuid": "ou$402106",
+"parent": "",
+"companyType": "Название",
+"idHolder": "1111111"
+},
+{
+"creationdate": "2016-05-06 09:50:45",
+"lastmodifieddate": "2016-09-22 11:45:23",
+"title": "Название",
+"uuid": "location$402107",
+"parent": "ou$402106",
+"companyType": "Название",
+"idHolder": "1111112"
+},
+{
+"creationdate": "2016-05-06 09:50:45",
+"lastmodifieddate": "2016-09-22 11:45:23",
+"title": "Название",
+"uuid": "ou$402108",
+"parent": "",
+"companyType": "Название",
+"idHolder": "1111113"
+},
+{
+"creationdate": "2016-05-06 09:50:45",
+"lastmodifieddate": "2016-09-22 11:45:23",
+"title": "Название",
+"uuid": "ou$402109",
+"parent": "",
+"companyType": "Название",
+"idHolder": "1111114"
+},
+{
+"creationdate": "2016-05-06 09:50:45",
+"lastmodifieddate": "2016-09-22 11:45:23",
+"title": "Название",
+"uuid": "ou$402110",
+"parent": "",
+"companyType": "Название",
+"idHolder": "1111115"
+},
+{
+"creationdate": "2016-05-06 09:50:45",
+"lastmodifieddate": "2016-09-22 11:45:23",
+"title": "Название",
+"uuid": "ou$402111",
+"parent": " ou$402110",
+"companyType": "Название",
+"idHolder": "1111116"
+}
+]
+Получение списка часовых поясов (listTimeZone)
+Общие сведения
+| Код операции:
+| listTimeZone
+| Наименование операции:
+| Получение списка часовых поясов
+| Назначение операции:
+| Операция предназначена для получения списка часовых поясов
+| Адрес для выполнения метода:
+|
+<URL>/gateway/services/rest/listTimeZone?accessKey=ACCESSKEY
+Описание входных параметров
+| №
+| Код параметра
+| Описание параметра
+| Обязательность
+| Способ заполнения/Тип
+| 1
+| accessKey
+| Ключ доступа
+| +
+| string
+Описание выходных параметров
+| №
+| Код параметра
+| Описание параметра
+| Обязательность
+| Способ заполнения/Тип
+| 1
+| code
+| Код экземпляра
+| +
+| string
+| 2
+| title
+| Название
+| +
+| string
+| 3
+| currentServerTime
+| Текущее время по часовому поясу
+| +
+| datetime
+Пример использования
+| Операция:
+| Получение списка часовых поясов
+| Код:
+| listTimeZone
+| Тип запроса:
+| GET
+|
+Шаблон:
+<URL>/gateway/services/rest/listTimeZone?accessKey=ACCESSKEY
+|
+Пример запроса:
+<URL>/gateway/services/rest/listTimeZone?accessKey=ACCESSKEY
+|
+Пример ответа (код результата обработки запроса):
+202 accepted
+|
+Тело ответа (application/json):
+{
+"uuid": "data$11233" // id-созданного события на шлюзе
+}
+Ответное событие на шлюзе
+| Формируемое событие на шлюзе:
+| Список часовых поясов
+| Тип события:
+| listTimeZone
+| Тип запроса:
+| POST
+|
+Тело события (application/json):
+{
+"Europe/Moscow": {
+"title": "Москва"
+"currentServerTime" : "27.01.2018 11:20:40 GMT+03:00"
+},
+"Asia/Novosibirsk": {
+"title": "Новосибирск "
+"currentServerTime" : "27.01.2018 11:20:40 GMT+05:00"
+}
+}
+Получение списка классов обслуживания (listServiceTime)
+Общие сведения
+| Код операции:
+| listServiceTime
+| Наименование операции:
+| Получение списка классов обслуживания
+| Назначение операции:
+| Операция предназначена для получения списка классов обслуживания
+| Адрес для выполнения метода:
+|
+<URL>/gateway/services/rest/listServiceTime?accessKey=ACCESSKEY
+Описание входных параметров
+| №
+| Код параметра
+| Описание параметра
+| Обязательность
+| Способ заполнения/Тип
+| 1
+| accessKey
+| Ключ доступа
+| +
+| string
+Описание выходных параметров
+| №
+| Код параметра
+| Описание параметра
+| Обязательность
+| Способ заполнения/Тип
+| 1
+| code
+| код экземпляра
+| +
+| string
+| 2
+| title
+| Название
+| +
+| datetime
+Пример использования
+| Операция:
+| Получение списка классов обслуживания
+| Код:
+| listServiceTime
+| Тип запроса:
+| GET
+|
+Шаблон:
+<URL>/gateway/services/rest/listServiceTime?accessKey=ACCESSKEY
+|
+Пример запроса:
+<URL>/gateway/services/rest/listServiceTime?accessKey=ACCESSKEY
+|
+Пример ответа (код результата обработки запроса):
+202 accepted
+|
+Тело ответа (application/json):
+{
+"uuid": "data$11233" // id-созданного события на шлюзе
+}
+Ответное событие на шлюзе
+| Формируемое событие на шлюзе:
+| Список классов обслуживания
+| Тип события:
+| listServiceTime
+| Тип запроса:
+| POST
+|
+Тело события (application/json):
+{
+"24x7": {
+"title": "24x7"
+},
+"8x5": {
+"title": "8x5 (9-18)"
+}
+}
+Поиск сотрудника (findEmployee)
+Общие сведения
+|
+Код операции:
+|
+findEmployee
+|
+Наименование операции:
+|
+Поиск сотрудника в системе
+|
+Тип запроса:
+|
+POST
+|
+Назначение операции:
+|
+Операция предназначена для поиска сотрудника в системе
+|
+Адрес для выполнения метода:
+|
+<URL>/gateway/services/rest/findEmployee?accessKey=<accessKey>&params=requestContent
+Описание входных параметров
+| №
+| Код параметра
+| Описание параметра
+| Обязательность
+| Способ заполнения/Тип
+| 1
+| accessKey
+| Ключ доступа
+| +
+| string
+Описание выходных параметров
+Выходные данные: объект в формате json с параметрами сотрудника.
+Пример использования
+| Операция:
+| Поиск сотрудника в системе
+| Код:
+| findEmployee
+| Тип запроса:
+| POST
+|
+Шаблон:
+<URL>/gateway/services/rest/findEmployee?accessKey=<accessKey>&params=requestContent
+|
+Пример запроса:
+<URL>/gateway/services/rest/findEmployee?accessKey=<accessKey>&params=requestContent
+|
+Пример тела запроса (application/json):
+{
+"title" : "Иванов Иван Иванович",
+"idHolder" : "2949",
+"email" : "test@test.ru",
+"login" : "test@test.ru",
+"userPhone" : 981222222,
+"totlaValue" : "Табельный номер: 1234567; доп. поле: test2"
+}
+|
+Пример ответа (код результата обработки запроса):
+202 accepted
+|
+Тело ответа (application/json):
+{
+"uuid": "data$12345"
+}
+Ответное событие на шлюзе
+Формируемое событие на шлюзе: Поиск сотрудника
+Тип события: findEmployee
+Тип запроса: POST
+Тело события (application/json):
+Copy
+[
+{
+"uuid": "employee$1691276",
+"title": "Иванов Иван Иванович",
+"post": "Старший специалист",
+"idHolder": "qwdk4-12345",
+"parent": "Отдел аналитики",
+"internalPhoneNumber": "",
+"cityPhoneNumber": "981222222",
+"homePhoneNumber": "",
+"mobilePhoneNumber": "",
+"location": "Москва",
+"totalValue": " Табельный номер: 1234567; доп. поле: test2"
+"headOU": "ООО Компания"
+}
+]
+Страница продукта на сайте NAUMEN
+Обращаем ваше внимание на то, что вся представленная на сайте информация носит исключительно информационный характер и не является публичной офертой, определяемой положениями Статьи 437(2) Гражданского кодекса Российской Федерации.
+Актуальность информации может быть уточнена запросом, направленным через сочетание клавиш "ctrl+enter".
