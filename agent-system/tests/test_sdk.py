@@ -1,4 +1,5 @@
 import inspect
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -8,7 +9,13 @@ import unittest
 import uuid
 from unittest.mock import patch
 
-from orchestrator.sdk_adapter import BackendError, EmptyThreadError, OutputLimitExceeded, RoutingUnavailable, SDKBackend
+from orchestrator.models import Review
+from orchestrator.sdk_adapter import (BackendError, EmptyThreadError, InvalidOutputSchema,
+                                      OutputLimitExceeded, RoutingUnavailable, SDKBackend)
+
+
+SYNTHETIC_SCHEMA = {"type": "object", "properties": {"synthetic": {"type": "boolean"}},
+                    "required": ["synthetic"], "additionalProperties": False}
 
 
 class FakeThread:
@@ -118,7 +125,7 @@ class SDKTests(unittest.TestCase):
             with self.subTest(message_attribute=hasattr(error, "message")):
                 with patch.object(self.backend._threads["analyst"], "run", side_effect=error):
                     with self.assertRaises(OutputLimitExceeded) as caught:
-                        self.backend.run("analyst", "input", {})
+                        self.backend.run("analyst", "input", SYNTHETIC_SCHEMA)
                 self.assertIn("output token limit", str(caught.exception))
                 self.assertNotIn("synthetic-private-provider-detail", str(caught.exception))
                 self.assertNotIn("Incomplete response returned", str(caught.exception))
@@ -128,7 +135,7 @@ class SDKTests(unittest.TestCase):
             with self.subTest(error=type(error).__name__, message=str(error)):
                 with patch.object(self.backend._threads["analyst"], "run", side_effect=error):
                     with self.assertRaises(BackendError) as caught:
-                        self.backend.run("analyst", "input", {})
+                        self.backend.run("analyst", "input", SYNTHETIC_SCHEMA)
                 self.assertNotIsInstance(caught.exception, OutputLimitExceeded)
                 self.assertEqual(str(caught.exception),
                                  "Codex turn failed; check account limits, authentication or connectivity")
@@ -147,10 +154,57 @@ class SDKTests(unittest.TestCase):
             self.assertFalse(config["agents"]["enabled"])
             self.assertTrue(all(value is False for value in config["features"].values()))
         self.assertNotEqual(FakeClient.instances[0].config.codex_bin, FakeClient.instances[1].config.codex_bin)
-        self.assertEqual(self.backend.run("reviewer", "input", {"type": "object"}), {"synthetic": True})
+        self.assertEqual(self.backend.run("reviewer", "input", SYNTHETIC_SCHEMA), {"synthetic": True})
         options = self.backend._threads["reviewer"].calls[0][1]
         self.assertEqual(options["sandbox"], openai_codex.Sandbox.read_only)
         self.assertEqual(options["approval_mode"], openai_codex.ApprovalMode.deny_all)
+
+    def test_review_schema_is_accepted_by_strict_output_contract(self):
+        self.backend.start("reviewer", "independent review")
+        schema = Review.model_json_schema()
+        before = json.dumps(schema)
+        self.backend.run("reviewer", "review draft", schema)
+        sent = self.backend._threads["reviewer"].calls[-1][1]["output_schema"]
+        finding = sent["$defs"]["Finding"]
+        self.assertEqual(set(finding["required"]), set(finding["properties"]))
+        self.assertNotIn("default", finding["properties"]["category"])
+        self.assertIs(finding["additionalProperties"], False)
+        self.assertEqual(json.dumps(schema), before)
+
+    def test_invalid_schema_is_rejected_before_model_turn_without_private_details(self):
+        self.backend.start("reviewer", "independent review")
+        for schema in ({}, {"type": "object", "additionalProperties": {"type": "string"}}):
+            with self.subTest(schema=schema), self.assertRaises(InvalidOutputSchema):
+                self.backend.run("reviewer", "synthetic-private-input", schema)
+        self.assertEqual(self.backend._threads["reviewer"].calls, [])
+
+    def test_all_protocol_schemas_are_preflighted_before_starting_a_runtime(self):
+        with patch("orchestrator.sdk_adapter.protocol_schema_checks", return_value={"Review": False}):
+            with self.assertRaises(InvalidOutputSchema):
+                SDKBackend("/tmp/synthetic-work", "/tmp/synthetic-work/.private/runtime/invalid",
+                           codex_bin="/usr/bin/true", client_factory=FakeClient)
+        self.assertEqual(FakeClient.instances, [])
+
+    def test_schema_rejection_has_safe_diagnostic_not_authentication_advice(self):
+        self.backend.start("reviewer", "independent review")
+        body = json.dumps({"error": {"code": "invalid_json_schema", "param": "text.format.schema",
+                                     "message": "synthetic-private-provider-detail"}, "status": 400})
+        with_message = RuntimeError("synthetic-private-provider-detail")
+        with_message.message = "400 Bad Request: " + body
+        for error in (RuntimeError(body), with_message):
+            with self.subTest(message_attribute=hasattr(error, "message")):
+                with patch.object(self.backend._threads["reviewer"], "run", side_effect=error):
+                    with self.assertRaises(InvalidOutputSchema) as caught:
+                        self.backend.run("reviewer", "input", Review.model_json_schema())
+                self.assertIn("invalid_json_schema", str(caught.exception))
+                self.assertIn("doctor", str(caught.exception))
+                self.assertNotIn("synthetic-private-provider-detail", str(caught.exception))
+                self.assertNotIn("check account limits", str(caught.exception))
+        with patch.object(self.backend._threads["reviewer"], "run",
+                          side_effect=RuntimeError("An unrelated message mentioning invalid_json_schema")):
+            with self.assertRaises(BackendError) as caught:
+                self.backend.run("reviewer", "input", SYNTHETIC_SCHEMA)
+            self.assertNotIsInstance(caught.exception, InvalidOutputSchema)
 
     def test_analyst_context_paths_are_forwarded_to_physical_view(self):
         context = Path("/tmp/synthetic-work/topic/previous_context.txt")
@@ -191,14 +245,14 @@ class SDKTests(unittest.TestCase):
             self.backend.max_response_bytes = 100
             self.backend._threads["analyst"].response = response
             with self.subTest(response=str(response)[:30]), self.assertRaises(BackendError):
-                self.backend.run("analyst", "input", {})
+                self.backend.run("analyst", "input", SYNTHETIC_SCHEMA)
 
     def test_timeout_closes_runtime_and_returns_control(self):
         self.backend.start("analyst", "role")
         self.backend.timeout = 0.01
         self.backend._threads["analyst"].run = lambda *args, **kwargs: time.sleep(0.1)
         with self.assertRaises(BackendError):
-            self.backend.run("analyst", "input", {})
+            self.backend.run("analyst", "input", SYNTHETIC_SCHEMA)
         self.assertTrue(FakeClient.instances[0].closed)
 
     def test_startup_timeout_and_late_client_cleanup(self):

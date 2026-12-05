@@ -354,6 +354,25 @@ class PipelineTests(unittest.TestCase):
         self.assertFalse(any(c[0] == "start" for c in backend.calls))
         self.assertEqual({(c[1], c[2]) for c in backend.calls if c[0] == "resume"}, set(saved_ids.items()))
 
+    def test_schema_failure_on_review_resumes_saved_draft_without_spending_review_cycles(self):
+        from orchestrator.sdk_adapter import InvalidOutputSchema
+        backend = FakeBackend([("reviewer", "Research", self.research()),
+                               ("analyst", "Draft", self.draft()),
+                               ("reviewer", "Review", InvalidOutputSchema("Synthetic schema rejection"))])
+        with self.assertRaises(InvalidOutputSchema):
+            self.run_pipeline(backend)
+        failed = self.assert_failed_checkpoint("REVIEW")
+        self.assertEqual((failed.version, failed.cycles, failed.error), (1, 0, "InvalidOutputSchema"))
+        saved_ids = dict(failed.threads)
+        saved_draft = failed.draft.model_dump()
+        backend = FakeBackend([("reviewer", "Review", self.review(1))])
+        result = self.run_pipeline(backend, failed)
+        self.assertEqual((result.stage, result.version, result.cycles), ("APPROVED", 1, 1))
+        self.assertEqual(result.threads, saved_ids)
+        self.assertEqual(result.draft.model_dump(), saved_draft)
+        self.assertFalse(any(c[0] == "start" for c in backend.calls))
+        self.assertEqual([c[3] for c in backend.calls if c[0] == "run"], ["Review"])
+
     def test_crash_after_durable_blind_response_reuses_response_without_another_research_turn(self):
         self.state.threads["reviewer"] = "synthetic-reviewer"
         save(self.gateway, self.state)

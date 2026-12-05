@@ -128,6 +128,7 @@ def doctor(workspace):
     import inspect
     import tomllib
     from openai_codex import Codex, Sandbox, Thread
+    from .output_schema import protocol_schema_checks
     checks = {"python": sys.version.split()[0], "openai-codex": importlib.metadata.version("openai-codex"),
               "thread_start": "developer_instructions" in inspect.signature(Codex.thread_start).parameters,
               "thread_resume": "sandbox" in inspect.signature(Codex.thread_resume).parameters,
@@ -141,8 +142,10 @@ def doctor(workspace):
     checks["private_index_empty"] = not tracked.strip()
     checks["private_ignored"] = subprocess.run(["git", "-C", str(workspace), "check-ignore", "-q", ".private/runtime/probe.json"]).returncode == 0
     checks["isolated_tls_ca_count"] = isolated_tls_ca_count(workspace) if checks["bwrap"] else 0
+    checks["output_schemas"] = protocol_schema_checks()
+    checks["output_schemas_valid"] = all(checks["output_schemas"].values())
     print(json.dumps(checks, ensure_ascii=False, indent=2))
-    required = ("thread_start", "thread_resume", "structured_output", "analyst", "reviewer", "bwrap", "private_index_empty", "private_ignored", "isolated_tls_ca_count")
+    required = ("thread_start", "thread_resume", "structured_output", "analyst", "reviewer", "bwrap", "private_index_empty", "private_ignored", "isolated_tls_ca_count", "output_schemas_valid")
     return 0 if all(checks[k] for k in required) else 1
 
 

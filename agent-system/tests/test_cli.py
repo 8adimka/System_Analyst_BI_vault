@@ -72,6 +72,29 @@ class CLITests(unittest.TestCase):
             args.append("--reviewed-for-publication")
         return self.invoke(*args)
 
+    def test_doctor_reports_all_output_schemas_and_fails_for_an_incompatible_one(self):
+        roles = self.workspace / ".codex/agents"
+        roles.mkdir(parents=True)
+        for role in ("analyst", "reviewer"):
+            (roles / f"{role}.toml").write_text(
+                f'name = "{role}"\ndescription = "Synthetic role"\ndeveloper_instructions = "Synthetic"\n')
+        for review_valid in (True, False):
+            checks = dict.fromkeys(("Research", "Draft", "Review", "DraftPart", "DraftPatch"), True)
+            checks["Review"] = review_valid
+            with self.subTest(review_valid=review_valid), \
+                    patch("orchestrator.output_schema.protocol_schema_checks", return_value=checks), \
+                    patch("orchestrator.main.repositories", return_value={}), \
+                    patch("orchestrator.main.subprocess.check_output", return_value=""), \
+                    patch("orchestrator.main.subprocess.run", return_value=Mock(returncode=0)), \
+                    patch("orchestrator.main.shutil.which", return_value="/synthetic/bwrap"), \
+                    patch("orchestrator.main.isolated_tls_ca_count", return_value=1):
+                code, stdout, stderr = self.invoke("doctor")
+            self.assertEqual(code, 0 if review_valid else 1)
+            self.assertEqual(stderr, "")
+            payload = json.loads(stdout)
+            self.assertEqual(payload["output_schemas"], checks)
+            self.assertIs(payload["output_schemas_valid"], review_valid)
+
     def test_export_copies_only_final_text_after_explicit_publication_review(self):
         code, stdout, stderr = self.export()
         self.assertEqual((code, stderr), (0, ""))

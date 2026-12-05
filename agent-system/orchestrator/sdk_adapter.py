@@ -4,10 +4,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import queue
+import re
 import threading
 from typing import Any, Callable, Sequence
 
 from .view import IsolationUnavailable, PreparedView
+from .output_schema import protocol_schema_checks, strict_output_schema
 
 
 class BackendError(RuntimeError):
@@ -30,8 +32,20 @@ class OutputLimitExceeded(BackendError):
     """The response reached its output token limit before completing JSON."""
 
 
+class InvalidOutputSchema(BackendError):
+    """A deterministic schema failure, not an account or connection problem."""
+
+
 def _safe_failure(exc: BaseException, fallback: str) -> BackendError:
     message = getattr(exc, "message", str(exc))
+    if (getattr(exc, "code", None) == "invalid_json_schema" or
+            isinstance(message, str) and
+            re.search(r'"code"\s*:\s*"invalid_json_schema"', message)):
+        return InvalidOutputSchema(
+            "Codex rejected the structured-output schema (invalid_json_schema); "
+            "run doctor and update the coordinator schema adapter before resume. "
+            "Retrying unchanged or changing authentication will not fix this error."
+        )
     if isinstance(exc, RuntimeError) and message == "Incomplete response returned, reason: max_output_tokens":
         return OutputLimitExceeded(
             "Codex response reached its output token limit; resume the saved run "
@@ -108,6 +122,8 @@ class SDKBackend:
                  analyst_sources: Sequence[Path] = ()):
         if timeout <= 0 or startup_timeout <= 0 or max_response_bytes <= 0:
             raise ValueError("Timeout and response size limit must be positive")
+        if not all(protocol_schema_checks().values()):
+            raise InvalidOutputSchema("Invalid protocol output schema; run doctor before starting or resuming")
         self.workspace = Path(workspace).absolute()
         self.run_root = Path(run_root).absolute()
         self.sources = tuple(Path(p) for p in sources)
@@ -243,6 +259,10 @@ class SDKBackend:
     def run(self, role: str, prompt: str, output_schema: dict[str, Any]) -> dict[str, Any]:
         if role not in self._threads:
             raise BackendError("Start or resume the role before running it")
+        try:
+            output_schema = strict_output_schema(output_schema)
+        except ValueError as exc:
+            raise InvalidOutputSchema("Invalid structured-output schema; no model turn was started") from exc
         # The SDK exposes structured output_schema; coordinator Pydantic models
         # perform strict field validation after this transport/JSON boundary.
         outcomes: queue.Queue[tuple[bool, Any]] = queue.Queue(maxsize=1)
