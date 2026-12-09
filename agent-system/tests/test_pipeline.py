@@ -561,6 +561,89 @@ class PipelineTests(unittest.TestCase):
         self.assertNotIn("analyst", result.threads)
         self.assertIn("Which precondition is required?", result.questions)
 
+    def test_each_review_gets_the_blind_baseline_and_latest_user_decisions(self):
+        first_questions = ["Keep the cleared field available for input?", "Leave the adjacent field unchanged?"]
+        research = self.research(questions=first_questions)
+        research["requirements"].append("Preserve an unrelated field.")
+        research["scenarios"].append("Repeat clearing after an empty selection.")
+        first_answer = "Да"
+        second_answer = "Второй вариант"
+        initial_finding = self.finding()
+        regression = {**self.finding(finding_id="F2"),
+                      "claim": "The revision makes the cleared field unavailable for input."}
+        broken_revision = JIRA.replace("доступно для ввода", "недоступно для ввода")
+        backend = FakeBackend([
+            ("reviewer", "Research", research),
+            ("analyst", "Draft", self.draft()),
+            ("reviewer", "Review", self.review(1, findings=[initial_finding])),
+            ("analyst", "Draft", self.draft(text=broken_revision)),
+            ("reviewer", "Review", self.review(2, findings=[{**initial_finding, "status": "closed"}, regression],
+                                               questions=["On repeat, clear both fields or only the selected field?"])),
+            ("analyst", "Draft", self.draft()),
+            ("reviewer", "Review", self.review(3, findings=[{**regression, "status": "closed"}])),
+        ])
+        pipeline = Pipeline(self.workspace, self.gateway, backend)
+        waiting = pipeline.run(self.state)
+        self.assertEqual((waiting.stage, waiting.cycles), ("NEEDS_USER", 0))
+        self.assertEqual(waiting.questions, first_questions)
+        waiting = pipeline.answer(load_state(self.gateway), first_answer)
+        self.assertEqual((waiting.stage, waiting.cycles), ("NEEDS_USER", 2))
+        answered_questions = [{"answer_index": 1, "questions": first_questions},
+                              {"answer_index": 2, "questions": waiting.questions}]
+        result = pipeline.answer(load_state(self.gateway), second_answer)
+
+        self.assertEqual((result.stage, result.version, result.cycles), ("APPROVED", 3, 3))
+        self.assertEqual(self.gateway.path(result.result).read_text().strip(), JIRA.strip())
+        self.assertFalse(self.gateway.path("results/v2-approved.jira.txt").exists())
+        self.assertEqual(load_state(self.gateway).model_dump()["answered_questions"], answered_questions)
+        analyst_turns = [call[2] for call in backend.calls if call[0] == "run" and call[3] == "Draft"]
+        review_turns = [call[2] for call in backend.calls if call[0] == "run" and call[3] == "Review"]
+        self.assertEqual(len(review_turns), 3)
+        for index, (prompt, analyst_prompt) in enumerate(zip(review_turns, analyst_turns, strict=True)):
+            with self.subTest(version=index + 1):
+                candidate = json.loads(prompt.rsplit("\n", 1)[-1])
+                expected_answers = [first_answer, second_answer] if index == 2 else [first_answer]
+                for role_prompt in (prompt, analyst_prompt):
+                    context, _ = json.JSONDecoder().raw_decode(role_prompt)
+                    self.assertEqual(context["user_answers"], expected_answers)
+                    self.assertEqual(context["user_answer_questions"], answered_questions[:len(expected_answers)])
+                self.assertEqual(candidate["version"], index + 1)
+                self.assertEqual(candidate["draft"]["jira"], broken_revision if index == 1 else JIRA)
+                self.assertEqual(candidate["independent_research"], {
+                    "requirements": {"REQ.1": "Clear the field.", "REQ.2": "Preserve an unrelated field."},
+                    "scenarios": {"SC.1": "Clear a populated field.", "SC.2": "Repeat clearing after an empty selection."},
+                })
+                previous = result.reviews[index - 1].model_dump() if index > 0 else None
+                self.assertEqual(candidate["previous_review"], previous)
+                self.assertIn("Проверь всю текущую версию постановки заново в каждом ревью", prompt)
+                self.assertIn("Проверка поведения на примере", prompt)
+        for call in backend.calls:
+            if call[0] == "run" and call[3] in {"Research", "Draft"}:
+                self.assertIn("Проверка поведения на примере", call[2])
+                self.assertNotIn('"independent_research"', call[2])
+        self.assertFalse(backend.turns)
+
+    def test_legacy_answers_stay_unpaired_when_resuming_a_new_clarification(self):
+        current_question = "Keep the field available for input?"
+        old_answer = "Confirmed before the upgrade."
+        backend = FakeBackend([("analyst", "Draft", self.draft()), ("reviewer", "Review", self.review(1))])
+        legacy = self.state.model_dump()
+        legacy.pop("answered_questions")
+        legacy.update(stage="NEEDS_USER", wait_reason="clarification", threads={"reviewer": "saved-reviewer"},
+                      answers=[old_answer], questions=[current_question],
+                      research=self.research(questions=["A question from the old research?"]))
+        self.gateway.write_json("state.json", legacy, replace=True)
+        waiting = load_state(self.gateway)
+        self.assertEqual(json.loads(base_prompt(waiting))["user_answer_questions"], [])
+
+        result = Pipeline(self.workspace, self.gateway, backend).answer(waiting, "Да")
+        self.assertEqual(result.stage, "APPROVED")
+        reloaded = load_state(self.gateway)
+        self.assertEqual(reloaded.answers, [old_answer, "Да"])
+        self.assertEqual(reloaded.model_dump()["answered_questions"], [
+            {"answer_index": 2, "questions": [current_question]},
+        ])
+
     def test_continue_research_keeps_thread_inputs_answers_and_immutable_history(self):
         backend = FakeBackend([("reviewer", "Research", self.research(questions=["Inspect the available source?"]))])
         pipeline = Pipeline(self.workspace, self.gateway, backend)
@@ -637,13 +720,20 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual((failed.stage, failed.retry_stage, failed.research_round), ("FAILED", "BLIND", 1))
         self.assertEqual(failed.research.questions, ["Investigate source?"])
         # Model response persisted, then the coordinator crashed before advancing.
-        self.gateway.write_json("responses/blind-extra-1-0-0-0.json", self.research())
+        updated_research = {**self.research(), "requirements": ["Clear the selected field only."],
+                            "scenarios": ["Clear a field while leaving adjacent fields populated."]}
+        self.gateway.write_json("responses/blind-extra-1-0-0-0.json", updated_research)
         resumed = FakeBackend([("analyst", "Draft", self.draft()), ("reviewer", "Review", self.review(1))])
         result = self.run_pipeline(resumed, failed)
         self.assertEqual((result.stage, result.research_round), ("APPROVED", 1))
         self.assertEqual(result.threads["reviewer"], reviewer)
         self.assertFalse(any(call[0] == "run" and call[3] == "Research" for call in resumed.calls))
         self.assertEqual(len(list((self.gateway.root / "responses").glob("blind*.json"))), 2)
+        prompt = next(call[2] for call in resumed.calls if call[0] == "run" and call[3] == "Review")
+        self.assertEqual(json.loads(prompt.rsplit("\n", 1)[-1])["independent_research"], {
+            "requirements": {"REQ.1": updated_research["requirements"][0]},
+            "scenarios": {"SC.1": updated_research["scenarios"][0]},
+        })
 
     def test_failed_resume_checkpoints_active_stage_and_cleared_error_before_model_call(self):
         self.state.stage, self.state.retry_stage, self.state.error = "FAILED", "BLIND", "SyntheticFailure"

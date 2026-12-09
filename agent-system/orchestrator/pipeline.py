@@ -12,6 +12,11 @@ from .sdk_adapter import EmptyThreadError
 from .segmented import DraftPart, MAX_DRAFT_PARTS, combine_parts, part_prompt
 
 
+class AnsweredQuestionSet(Message):
+    answer_index: int = Field(ge=1)
+    questions: list[str] = Field(min_length=1)
+
+
 class State(Message):
     schema_version: Literal[1] = 1
     run_id: str
@@ -31,6 +36,7 @@ class State(Message):
     bonus_active: bool = False
     readability_revision_used: bool = False
     answers: list[str] = Field(default_factory=list)
+    answered_questions: list[AnsweredQuestionSet] = Field(default_factory=list)
     questions: list[str] = Field(default_factory=list)
     wait_reason: str = ""
     retry_stage: str = ""
@@ -54,6 +60,9 @@ def load_state(gateway: ArtifactGateway) -> State:
     if state.stage != "BLIND" and state.research is None:
         if state.stage not in {"FAILED", "CANCELLED"}:
             raise ValueError("Нет зафиксированного независимого исследования")
+    answer_indices = [item.answer_index for item in state.answered_questions]
+    if answer_indices != sorted(set(answer_indices)) or any(index > len(state.answers) for index in answer_indices):
+        raise ValueError("Нарушена привязка заданных вопросов к ответам пользователя")
     return state
 
 
@@ -127,7 +136,19 @@ def base_prompt(state: State, role: str = "reviewer") -> str:
         "context_policy": context,
         "repository_versions": state.repositories,
         "user_answers": state.answers,
-        "rules": "Пути от cwd workspace. Исследуй первоисточники; у Evidence.revision укажи точное значение из version manifest. Evidence.path должен указывать существующий исходный файл из source_versions либо файл версионированного репозитория. Текст текущей постановки передан в сообщении, отдельного файла draft.jira нет: место исправления и цитату новой версии укажи в Finding.draft_anchor, сохраняя в evidence подтверждающие первоисточники с их настоящими версиями. Не используй виртуальные пути и revision вида version:N в Evidence. Не выдавай цель за текущее поведение. Отметь границы проверки недоступных ссылок; вопросы только при существенном неразрешимом пробеле, максимум 3. Незавершённый поиск по доступному коду продолжай сам. Корпоративный код не цитируй целиком."
+        "user_answer_questions": [item.model_dump() for item in state.answered_questions],
+        "rules": (
+            "Пути от cwd workspace. Исследуй первоисточники; у Evidence.revision укажи точное значение из version manifest. "
+            "Evidence.path должен указывать существующий исходный файл из source_versions либо файл версионированного репозитория. "
+            "Текст текущей постановки передан в сообщении, отдельного файла draft.jira нет: место исправления и цитату новой версии "
+            "укажи в Finding.draft_anchor, сохраняя в evidence подтверждающие первоисточники с их настоящими версиями. "
+            "Не используй виртуальные пути и revision вида version:N в Evidence. Не выдавай цель за текущее поведение. "
+            "Отметь границы проверки недоступных ссылок; вопросы только при существенном неразрешимом пробеле, максимум 3. "
+            "Незавершённый поиск по доступному коду продолжай сам. Корпоративный код не цитируй целиком. "
+            "Сопоставляй каждый ответ с явно заданными пользователю вопросами в user_answer_questions. "
+            "Поле answer_index указывает позицию ответа в user_answers, начиная с 1. "
+            "У старого ответа привязка может отсутствовать. Учитывай только явно выраженное решение."
+        ),
     }
     if role == "analyst":
         payload["draft_output_budget"] = (
@@ -142,6 +163,61 @@ def base_prompt(state: State, role: str = "reviewer") -> str:
             "открытые вопросы; соблюдай неизменную output_schema."
         )
     return json.dumps(payload, ensure_ascii=False)
+
+
+def blind_prompt(state: State) -> str:
+    """Keep the independent research instructions consistent across callers."""
+    prompt = base_prompt(state) + (
+        "\nСамостоятельно восстанови требования, сценарии, реализацию и неизвестные. "
+        "Для сценариев примени «Проверка поведения на примере» из requirements-quality.md. "
+        "Постановки аналитика ещё не существует. Верни Research."
+    )
+    if state.research_round:
+        prompt += (
+            "\nПродолжи собственное независимое исследование по тем же исходным материалам и коду. "
+            "Новых ответов пользователя и новых решений нет. Сначала исследуй доступные источники "
+            "и самостоятельно заверши технический поиск по прежним вопросам; не проси пользователя выполнить этот поиск. "
+            "Недоступную внешнюю ссылку отметь как границу проверки; вопрос нужен только при существенной неопределённости, "
+            "которую нельзя разрешить по доступным источникам. Верни обновлённый полный Research "
+            "и максимум три оставшихся существенных вопроса.\n"
+        )
+        previous_questions = state.research.questions if state.research else []
+        prompt += json.dumps({"previous_research_questions": previous_questions}, ensure_ascii=False)
+    return prompt
+
+
+def review_prompt(state: State) -> str:
+    """Give every review the fixed blind baseline and the current candidate."""
+    if state.research is None or state.draft is None:
+        raise ValueError("Для ревью нужны независимое исследование и текущая постановка")
+    payload = {
+        "version": state.version,
+        "independent_research": {
+            "requirements": {f"REQ.{index}": item for index, item in enumerate(state.research.requirements, 1)},
+            "scenarios": {f"SC.{index}": item for index, item in enumerate(state.research.scenarios, 1)},
+        },
+        "draft": state.draft.model_dump(),
+        "previous_review": state.reviews[-1].model_dump() if state.reviews else None,
+    }
+    checks = (
+        "\nПроверь всю текущую версию постановки заново в каждом ревью, в том числе после точечной правки. "
+        "Сверь каждый применимый пункт REQ и SC из независимого исследования с требованиями и AC. "
+        "Отдельно проверь исходный запрос и актуальные решения из user_answers, включая то, что уточнено после исследования. "
+        "Последнее явное решение пользователя имеет приоритет. Выводы исследования сверяй с первоисточниками. "
+        "Пропуск, сужение, расширение рамок или потерю проверки опиши конкретно. Если замечание связано с REQ или SC, "
+        "укажи их ID вместе с местом в постановке. Проверь предусловия, данные, исключения, отрицательные сценарии "
+        "и техническую реализуемость по применимым исходникам.\n"
+        "Прочитай постановку как разработчик без истории обсуждения. Проверь, что у каждого правила и AC ясны объект, "
+        "его состояние, условие, действие и ожидаемый результат. Сохраняй точные названия и различия между похожими сущностями. "
+        "Примени «Проверка поведения на примере» из requirements-quality.md, включая ссылки на действующее поведение. "
+        "Если допустимы две трактовки с разными результатами, опиши обе и их последствия как содержательное замечание. "
+        "Примени «Ясность и редактура» из requirements-quality.md. В замечаниях о повторах и лишних разделах "
+        "сохраняй существенные условия и проверки.\n"
+        "Затем сопоставь исправления с previous_review. Проверь, что они сохранили решения пользователя и соседние сценарии. "
+        "Перенеси ID ранее незакрытых замечаний, включая открытые readability/minor, и у закрытых покажи исправление "
+        "в текущей версии. Недоказанное возражение требует исследования. Верни Review.\n"
+    )
+    return base_prompt(state) + checks + json.dumps(payload, ensure_ascii=False)
 
 
 class Pipeline:
@@ -295,10 +371,7 @@ class Pipeline:
                 state.retry_stage = state.stage
                 if state.stage == "BLIND":
                     kind = f"blind-extra-{state.research_round}" if state.research_round else "blind"
-                    prompt = base_prompt(state) + "\nНезависимое исследование: самостоятельно восстанови требования, сценарии, реализацию и неизвестные. Постановки аналитика ещё не существует. Не пиши постановку; верни Research."
-                    if state.research_round:
-                        prompt += "\nПродолжи собственное независимое исследование по тем же исходным материалам и коду. Новых ответов пользователя и новых решений нет. Сначала исследуй доступные источники и самостоятельно заверши технический поиск по прежним вопросам; не проси пользователя выполнить этот поиск. Недоступную внешнюю ссылку отметь как границу проверки; вопрос нужен только при существенной неопределённости, которую нельзя разрешить по доступным источникам. Верни обновлённый полный Research и максимум три оставшихся существенных вопроса.\n" + json.dumps({"previous_research_questions": state.research.questions if state.research else []}, ensure_ascii=False)
-                    state.research = self._call(state, "reviewer", kind, prompt, Research)
+                    state.research = self._call(state, "reviewer", kind, blind_prompt(state), Research)
                     # The checkpoint must be on disk before analyst is even created.
                     state.stage = "DRAFT"
                     save(self.gateway, state)
@@ -312,7 +385,10 @@ class Pipeline:
                     else:
                         # Analyst does not receive the independent reviewer's conclusions.
                         prompt += "\nИсследуй исходники самостоятельно и подготовь компактную полную постановку Jira wiki по стандартам. Верни Draft; вопросов максимум 3, если ответ невозможно найти по источникам."
-                    prompt += "\nПеред возвратом Draft выполни проход «Ясность и редактура» из requirements-quality.md; улучшай формулировки без изменения смысла, условий и обязательности требований."
+                    prompt += (
+                        "\nПеред возвратом Draft примени «Проверка поведения на примере» и «Ясность и редактура» "
+                        "из requirements-quality.md. Сохраняй смысл, условия и обязательность требований."
+                    )
                     prompt += "\nОшибки формата: " + json.dumps(state.style_errors, ensure_ascii=False)
                     state.draft = self._call(state, "analyst", state.stage.lower(), prompt, Draft)
                     state.version += 1
@@ -325,8 +401,7 @@ class Pipeline:
                     if state.cycles >= (6 if state.bonus_active else 5):
                         self._wait(state, ["Лимит ревью достигнут; решите незакрытые замечания."], "review")
                         return state
-                    prompt = base_prompt(state) + "\nСопоставь текущую версию с твоим ранее зафиксированным независимым исследованием. Проверь реальные исходники, полноту, отрицательные сценарии, данные, предусловия, терминологию, техническую реалистичность, трассировку требований и AC. Примени «Ясность и редактура» из requirements-quality.md, отделяя редактуру от содержательной неоднозначности. Нельзя закрыть замечание только со слов аналитика: проверь новую версию. Сохраняй ID проблем, включая открытые readability/minor; у закрытых укажи доказательство исправления. Недоказанное возражение требует исследования. Верни Review.\n" + json.dumps({"version": state.version, "draft": state.draft.model_dump(), "previous_review": state.reviews[-1].model_dump() if state.reviews else None}, ensure_ascii=False)
-                    review = self._call(state, "reviewer", "review", prompt, Review)
+                    review = self._call(state, "reviewer", "review", review_prompt(state), Review)
                     self._review_report(state, review)
                     previous = state.reviews[-1] if state.reviews else None
                     state.reviews.append(review)
@@ -409,6 +484,10 @@ class Pipeline:
                 raise ValueError("Дополнительный цикл уже использован")
             state.bonus_used = state.bonus_active = True
         state.answers.append(answer)
+        if state.questions:
+            state.answered_questions.append(AnsweredQuestionSet(
+                answer_index=len(state.answers), questions=state.questions,
+            ))
         state.questions = []
         state.stage = "REVISION" if state.reviews else "DRAFT"
         save(self.gateway, state)
